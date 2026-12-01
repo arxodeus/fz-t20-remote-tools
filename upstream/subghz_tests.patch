@@ -1,5 +1,5 @@
 diff --git a/applications/debug/unit_tests/tests/subghz/subghz_test.c b/applications/debug/unit_tests/tests/subghz/subghz_test.c
-index 2e25b67..8c26f98 100644
+index 2e25b67..805e4af 100644
 --- a/applications/debug/unit_tests/tests/subghz/subghz_test.c
 +++ b/applications/debug/unit_tests/tests/subghz/subghz_test.c
 @@ -25,6 +25,9 @@ static SubGhzReceiver* receiver_handler;
@@ -22,7 +22,7 @@ index 2e25b67..8c26f98 100644
      subghz_receiver_reset(receiver_handler);
      FURI_LOG_T(TAG, "\r\n%s", furi_string_get_cstr(text));
      furi_string_free(text);
-@@ -735,6 +741,139 @@ MU_TEST(subghz_decoder_elplast_test) {
+@@ -735,6 +741,138 @@ MU_TEST(subghz_decoder_elplast_test) {
          "Test decoder " SUBGHZ_PROTOCOL_ELPLAST_NAME " error\r\n");
  }
 
@@ -161,7 +161,7 @@ index 2e25b67..8c26f98 100644
  //test encoders
  MU_TEST(subghz_encoder_princeton_test) {
      mu_assert(
-@@ -1007,6 +1146,8 @@ MU_TEST_SUITE(subghz) {
+@@ -1007,6 +1145,8 @@ MU_TEST_SUITE(subghz) {
      MU_RUN_TEST(subghz_decoder_legrand_test);
      MU_RUN_TEST(subghz_decoder_marantec24_test);
      MU_RUN_TEST(subghz_decoder_elplast_test);
@@ -170,7 +170,7 @@ index 2e25b67..8c26f98 100644
 
      MU_RUN_TEST(subghz_encoder_princeton_test);
      MU_RUN_TEST(subghz_encoder_came_test);
-@@ -1043,6 +1184,8 @@ MU_TEST_SUITE(subghz) {
+@@ -1043,6 +1183,8 @@ MU_TEST_SUITE(subghz) {
      MU_RUN_TEST(subghz_encoder_reversrb2_test);
      MU_RUN_TEST(subghz_encoder_legrand_test);
      MU_RUN_TEST(subghz_encoder_elplast_test);

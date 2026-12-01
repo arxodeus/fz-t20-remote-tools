@@ -1,6 +1,8 @@
 # Manifest for applications/Sub-GHz/t20_remote_tools/manifest.yml in the
-# Flipper Apps Catalog. commit_sha must be updated to the exact public commit
-# that also contains the screenshots and changelog at submission time.
+# Flipper Apps Catalog. commit_sha must be the exact public commit that also
+# contains the screenshots and changelog at submission time.
+# Release preflight uploads a validated manifest for a supplied SHA or the
+# matching version tag in the public source repository.
 sourcecode:
   type: git
   location:
