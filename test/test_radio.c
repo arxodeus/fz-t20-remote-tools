@@ -47,11 +47,16 @@ void furi_delay_ms(uint32_t ms) {
 uint32_t furi_get_tick(void) {
     return hal_tick;
 }
-void furi_hal_subghz_reset(void) {}
-void furi_hal_subghz_idle(void) {}
-void furi_hal_subghz_sleep(void) {}
-void furi_hal_subghz_rx(void) {}
-void furi_hal_subghz_flush_rx(void) {}
+void furi_hal_subghz_reset(void) {
+}
+void furi_hal_subghz_idle(void) {
+}
+void furi_hal_subghz_sleep(void) {
+}
+void furi_hal_subghz_rx(void) {
+}
+void furi_hal_subghz_flush_rx(void) {
+}
 void furi_hal_subghz_load_custom_preset(const uint8_t* p) {
     (void)p;
 }
@@ -71,7 +76,8 @@ void furi_hal_subghz_start_async_rx(FuriHalSubGhzCaptureCallback c, void* x) {
     (void)c;
     (void)x;
 }
-void furi_hal_subghz_stop_async_rx(void) {}
+void furi_hal_subghz_stop_async_rx(void) {
+}
 bool furi_hal_subghz_start_async_tx(FuriHalSubGhzAsyncTxCallback cb, void* ctx) {
     CHECK(!hal_in_tx);
     hal_tx_starts++;
@@ -162,8 +168,8 @@ int main(void) {
     {
         Press p = {.cancel_before_tx = true};
         uint32_t starts = hal_tx_starts;
-        T20TxResult r =
-            tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
+        T20TxResult r = tele_radio_remote_radio_tx_stream(
+            key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
         CHECK(r == T20TxCancelled && sent == 0 && hal_tx_starts == starts);
     }
 
@@ -186,8 +192,8 @@ int main(void) {
         CHECK(furi_hal_subghz_is_frequency_valid(T20_FREQUENCY_869_85_HZ));
         CHECK(!tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
         sent = 99;
-        T20TxResult r =
-            tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
+        T20TxResult r = tele_radio_remote_radio_tx_stream(
+            key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts && hal_frequency_changes == changes);
         hal_region_allowed = true;
@@ -195,7 +201,8 @@ int main(void) {
         hal_freq_valid = false;
         CHECK(!tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
         sent = 99;
-        r = tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
+        r = tele_radio_remote_radio_tx_stream(
+            key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts && hal_frequency_changes == changes);
         hal_freq_valid = true;
@@ -206,8 +213,8 @@ int main(void) {
         hal_tx_allowed = false;
         uint32_t starts = hal_tx_starts;
         Press p = {.stop_after = 10};
-        T20TxResult r =
-            tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
+        T20TxResult r = tele_radio_remote_radio_tx_stream(
+            key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts + 1);
         hal_tx_allowed = true;

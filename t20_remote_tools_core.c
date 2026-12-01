@@ -5,8 +5,12 @@
 
 void t20_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button, uint32_t freq_hz) {
     snprintf(
-        buf, size, "T20_%06X_B%02X_%lu.sub", (unsigned int)(id24 & 0xFFFFFFu),
-        (unsigned int)button, (unsigned long)(freq_hz / 1000000u));
+        buf,
+        size,
+        "T20_%06X_B%02X_%lu.sub",
+        (unsigned int)(id24 & 0xFFFFFFu),
+        (unsigned int)button,
+        (unsigned long)(freq_hz / 1000000u));
 }
 
 /* Parse exactly `count` hex digits */
@@ -15,10 +19,14 @@ static bool read_hex_digits(const char* text, size_t count, uint32_t* value) {
     for(size_t i = 0; i < count; ++i) {
         char c = text[i];
         uint32_t digit;
-        if(c >= '0' && c <= '9') digit = c - '0';
-        else if(c >= 'a' && c <= 'f') digit = c - 'a' + 10;
-        else if(c >= 'A' && c <= 'F') digit = c - 'A' + 10;
-        else return false;
+        if(c >= '0' && c <= '9')
+            digit = c - '0';
+        else if(c >= 'a' && c <= 'f')
+            digit = c - 'a' + 10;
+        else if(c >= 'A' && c <= 'F')
+            digit = c - 'A' + 10;
+        else
+            return false;
         result = (result << 4) | digit;
     }
     *value = result;
@@ -51,8 +59,7 @@ bool t20_parse_id_text(const char* text, uint32_t* id24) {
 
 bool t20_parse_button_text(const char* text, uint8_t* button) {
     uint32_t value;
-    if(!button || !text || strlen(text) != 2 || !read_hex_digits(text, 2, &value))
-        return false;
+    if(!button || !text || strlen(text) != 2 || !read_hex_digits(text, 2, &value)) return false;
     *button = (uint8_t)value;
     return true;
 }
@@ -115,8 +122,7 @@ size_t t20_build_frame_cells(uint64_t key, uint8_t* out_cells) {
 
 bool t20_parse_frame_cells(const uint8_t* cells, uint64_t* key_out) {
     for(size_t i = 0; i < 12; i++)
-        if(cells[i] != 1)
-            return false;
+        if(cells[i] != 1) return false;
     uint8_t bytes[T20_FRAME_BYTES];
     for(size_t b = 0; b < T20_FRAME_BYTES; b++) {
         size_t base = 12 + 10 * b;
@@ -127,17 +133,13 @@ bool t20_parse_frame_cells(const uint8_t* cells, uint64_t* key_out) {
             v |= (uint8_t)(cells[base + 1 + i] << i); /* LSB first */
         bytes[b] = v;
     }
-    if(bytes[0] != 0xFF || bytes[1] != 0xFF)
-        return false;
+    if(bytes[0] != 0xFF || bytes[1] != 0xFF) return false;
     uint16_t crc = t20_crc16_kermit(&bytes[2], 7);
-    if(((uint16_t)((bytes[9] << 8) | bytes[10])) != crc)
-        return false;
+    if(((uint16_t)((bytes[9] << 8) | bytes[10])) != crc) return false;
     /* 0,1=FF; 2,3,4=ID; 5,6=00; 7=BTN; 8=00; 9,10=CRC */
-    if(bytes[5] != 0 || bytes[6] != 0 || bytes[8] != 0)
-        return false;
+    if(bytes[5] != 0 || bytes[6] != 0 || bytes[8] != 0) return false;
     uint32_t id = ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 8) | bytes[4];
-    if(key_out)
-        *key_out = t20_make_key(id, bytes[7]);
+    if(key_out) *key_out = t20_make_key(id, bytes[7]);
     return true;
 }
 
@@ -173,10 +175,8 @@ void t20_decoder_feed_cell(T20Decoder* d, uint8_t level) {
 }
 
 bool t20_decoder_poll(T20Decoder* d, uint64_t* key_out) {
-    if(!d->ready)
-        return false;
+    if(!d->ready) return false;
     d->ready = false;
-    if(key_out)
-        *key_out = d->key;
+    if(key_out) *key_out = d->key;
     return true;
 }

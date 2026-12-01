@@ -9,9 +9,9 @@
 #include "t20_remote_tools_core.h"
 #include "t20_remote_tools_radio.h"
 
-#define T20_EXPORT_DIR APP_DATA_PATH("exports")
-#define SETTINGS_PATH APP_DATA_PATH("settings.cfg")
-#define SETTINGS_HEADER "Flipper T20 Remote Tools Settings"
+#define T20_EXPORT_DIR   APP_DATA_PATH("exports")
+#define SETTINGS_PATH    APP_DATA_PATH("settings.cfg")
+#define SETTINGS_HEADER  "Flipper T20 Remote Tools Settings"
 #define SETTINGS_VERSION 1
 
 bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats) {
@@ -82,7 +82,10 @@ static void backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) 
 }
 
 void tele_radio_remote_storage_format_backup_location(
-    uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
+    uint64_t key,
+    uint32_t freq_hz,
+    char* buf,
+    size_t size) {
     char name[32];
     t20_make_key_filename(name, sizeof(name), t20_key_id(key), t20_key_button(key), freq_hz);
     snprintf(buf, size, "apps_data/\nt20_remote_tools/keys/\n%s.bak", name);
@@ -108,13 +111,15 @@ bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz) {
 }
 
 static bool validate_key_file(
-    Storage* storage, const char* path, uint64_t expected_key, uint32_t expected_freq) {
+    Storage* storage,
+    const char* path,
+    uint64_t expected_key,
+    uint32_t expected_freq) {
     FlipperFormat* fff = flipper_format_file_alloc(storage);
     FuriString* field = furi_string_alloc();
     bool ok = false;
     do {
-        if(!flipper_format_file_open_existing(fff, path))
-            break;
+        if(!flipper_format_file_open_existing(fff, path)) break;
         uint32_t bit = 0;
         uint32_t freq;
         uint8_t key_bytes[8] = {0};
@@ -122,16 +127,13 @@ static bool validate_key_file(
         if(!flipper_format_read_header(fff, field, &version) ||
            !furi_string_equal(field, T20_KEY_FILE_TYPE) || version != T20_KEY_FILE_VERSION)
             break;
-        if(!flipper_format_read_uint32(fff, "Frequency", &freq, 1) || freq != expected_freq)
-            break;
+        if(!flipper_format_read_uint32(fff, "Frequency", &freq, 1) || freq != expected_freq) break;
         if(!flipper_format_rewind(fff) || !flipper_format_read_string(fff, "Protocol", field) ||
-           !furi_string_equal(field, T20_PROTOCOL_NAME)) break;
-        if(!flipper_format_read_uint32(fff, "Bit", &bit, 1))
+           !furi_string_equal(field, T20_PROTOCOL_NAME))
             break;
-        if(bit != T20_KEY_BITS)
-            break;
-        if(!flipper_format_read_hex(fff, "Key", key_bytes, sizeof(key_bytes)))
-            break;
+        if(!flipper_format_read_uint32(fff, "Bit", &bit, 1)) break;
+        if(bit != T20_KEY_BITS) break;
+        if(!flipper_format_read_hex(fff, "Key", key_bytes, sizeof(key_bytes))) break;
         uint64_t key = 0;
         for(int i = 0; i < 8; i++)
             key |= (uint64_t)key_bytes[i] << (56 - 8 * i);
@@ -144,7 +146,11 @@ static bool validate_key_file(
     return ok;
 }
 
-bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* out_path, size_t out_size) {
+bool tele_radio_remote_storage_export_key(
+    uint64_t key,
+    uint32_t freq_hz,
+    char* out_path,
+    size_t out_size) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
@@ -158,7 +164,11 @@ bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* 
         storage_get_next_filename(
             storage, T20_EXPORT_DIR, furi_string_get_cstr(stem), T20_KEY_FILE_EXTENSION, name, 32);
         snprintf(
-            dst, sizeof(dst), "%s/%s%s", T20_EXPORT_DIR, furi_string_get_cstr(name),
+            dst,
+            sizeof(dst),
+            "%s/%s%s",
+            T20_EXPORT_DIR,
+            furi_string_get_cstr(name),
             T20_KEY_FILE_EXTENSION);
         furi_string_free(name);
         furi_string_free(stem);
@@ -190,30 +200,22 @@ T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
     bool backup_created = false;
     bool ok = false;
     do {
-        if(replace && !(backup_created = copy_key(storage, path, backup, FSOM_CREATE_NEW)))
-            break;
+        if(replace && !(backup_created = copy_key(storage, path, backup, FSOM_CREATE_NEW))) break;
         opened = replace ? flipper_format_file_open_always(fff, path) :
                            flipper_format_file_open_new(fff, path);
-        if(!opened)
-            break;
+        if(!opened) break;
         uint32_t version = T20_KEY_FILE_VERSION;
         uint32_t freq = freq_hz;
         uint32_t bit = T20_KEY_BITS;
         uint8_t key_bytes[8];
         for(int i = 0; i < 8; i++)
             key_bytes[i] = (uint8_t)(key >> (56 - 8 * i));
-        if(!flipper_format_write_header_cstr(fff, T20_KEY_FILE_TYPE, version))
-            break;
-        if(!flipper_format_write_uint32(fff, "Frequency", &freq, 1))
-            break;
-        if(!flipper_format_write_string_cstr(fff, "Preset", T20_RADIO_PRESET_NAME))
-            break;
-        if(!flipper_format_write_string_cstr(fff, "Protocol", T20_PROTOCOL_NAME))
-            break;
-        if(!flipper_format_write_uint32(fff, "Bit", &bit, 1))
-            break;
-        if(!flipper_format_write_hex(fff, "Key", key_bytes, sizeof(key_bytes)))
-            break;
+        if(!flipper_format_write_header_cstr(fff, T20_KEY_FILE_TYPE, version)) break;
+        if(!flipper_format_write_uint32(fff, "Frequency", &freq, 1)) break;
+        if(!flipper_format_write_string_cstr(fff, "Preset", T20_RADIO_PRESET_NAME)) break;
+        if(!flipper_format_write_string_cstr(fff, "Protocol", T20_PROTOCOL_NAME)) break;
+        if(!flipper_format_write_uint32(fff, "Bit", &bit, 1)) break;
+        if(!flipper_format_write_hex(fff, "Key", key_bytes, sizeof(key_bytes))) break;
         ok = true;
     } while(false);
     ok = flipper_format_file_close(fff) && ok;
@@ -221,8 +223,7 @@ T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
     if(replace) {
         if(!opened) {
             /* drop a stale backup so .bak can never block future replacements. */
-            if(backup_created)
-                storage_common_remove(storage, backup);
+            if(backup_created) storage_common_remove(storage, backup);
         } else if(ok || copy_key(storage, backup, path, FSOM_CREATE_ALWAYS)) {
             storage_common_remove(storage, backup);
         }
@@ -250,12 +251,8 @@ bool tele_radio_remote_storage_validate_key(uint64_t key, uint32_t freq_hz) {
     return valid;
 }
 
-static size_t collect_id_page(
-    File* dir,
-    uint32_t first_id,
-    uint32_t* ids,
-    size_t limit,
-    bool* more) {
+static size_t
+    collect_id_page(File* dir, uint32_t first_id, uint32_t* ids, size_t limit, bool* more) {
     size_t count = 0;
     *more = false;
     if(storage_dir_open(dir, T20_STORAGE_DIR)) {
@@ -263,15 +260,18 @@ static size_t collect_id_page(
         char name[64];
         while(storage_dir_read(dir, &fi, name, sizeof(name))) {
             uint32_t id;
-            if(file_info_is_dir(&fi) || !t20_parse_key_filename(name, &id, NULL, NULL) || id < first_id)
+            if(file_info_is_dir(&fi) || !t20_parse_key_filename(name, &id, NULL, NULL) ||
+               id < first_id)
                 continue;
 
             size_t pos = 0;
             size_t end = count;
             while(pos < end) {
                 size_t mid = pos + (end - pos) / 2;
-                if(ids[mid] < id) pos = mid + 1;
-                else end = mid;
+                if(ids[mid] < id)
+                    pos = mid + 1;
+                else
+                    end = mid;
             }
             if(pos < count && ids[pos] == id) continue;
             if(count == limit) {

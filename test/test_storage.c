@@ -14,7 +14,7 @@
 #include <toolbox/path.h>
 #include <unistd.h>
 
-#define APP_DIR "apps_data/t20_remote_tools"
+#define APP_DIR  "apps_data/t20_remote_tools"
 #define KEY_NAME "T20_5A3C91_B01_869.sub"
 
 struct FuriString {
@@ -196,11 +196,15 @@ void path_extract_filename_no_ext(const char* path, FuriString* stem) {
 }
 
 void storage_get_next_filename(
-    Storage* instance, const char* directory, const char* stem, const char* extension,
-    FuriString* name, uint8_t max_len) {
+    Storage* instance,
+    const char* directory,
+    const char* stem,
+    const char* extension,
+    FuriString* name,
+    uint8_t max_len) {
     char path[256];
     snprintf(name->text, sizeof(name->text), "%s", stem);
-    for(unsigned int suffix = 1; ; suffix++) {
+    for(unsigned int suffix = 1;; suffix++) {
         assert(strlen(name->text) <= max_len);
         snprintf(path, sizeof(path), "%s/%s%s", directory, name->text, extension);
         if(!storage_file_exists(instance, path)) return;
@@ -250,7 +254,11 @@ bool flipper_format_read_string(FlipperFormat* file, const char* key, FuriString
     return false;
 }
 
-bool flipper_format_read_uint32(FlipperFormat* file, const char* key, uint32_t* value, uint16_t count) {
+bool flipper_format_read_uint32(
+    FlipperFormat* file,
+    const char* key,
+    uint32_t* value,
+    uint16_t count) {
     assert(count == 1);
     FuriString field;
     if(!flipper_format_read_string(file, key, &field)) return false;
@@ -287,7 +295,10 @@ bool flipper_format_write_string_cstr(FlipperFormat* file, const char* key, cons
 }
 
 bool flipper_format_write_uint32(
-    FlipperFormat* file, const char* key, const uint32_t* value, uint16_t count) {
+    FlipperFormat* file,
+    const char* key,
+    const uint32_t* value,
+    uint16_t count) {
     assert(count == 1);
     return fprintf(file->stream, "%s: %" PRIu32 "\n", key, *value) > 0;
 }
@@ -298,7 +309,10 @@ bool flipper_format_write_header_cstr(FlipperFormat* file, const char* type, uin
 }
 
 bool flipper_format_write_hex(
-    FlipperFormat* file, const char* key, const uint8_t* value, uint16_t count) {
+    FlipperFormat* file,
+    const char* key,
+    const uint8_t* value,
+    uint16_t count) {
     if(fprintf(file->stream, "%s:", key) < 0) return false;
     for(uint16_t i = 0; i < count; i++) {
         if(fprintf(file->stream, " %02X", (unsigned int)value[i]) < 0) return false;
@@ -328,7 +342,8 @@ static void test_settings(void) {
 
     FILE* file = fopen(APP_DIR "/settings.cfg", "w");
     assert(file);
-    assert(fputs("Filetype: Flipper T20 Remote Tools Settings\nVersion: 1\nRepeats: 5\n", file) >= 0);
+    assert(
+        fputs("Filetype: Flipper T20 Remote Tools Settings\nVersion: 1\nRepeats: 5\n", file) >= 0);
     assert(fclose(file) == 0);
     band = T20_FREQUENCY_869_85_HZ;
     tele_radio_remote_storage_load_settings(&band, &repeats);
@@ -401,7 +416,9 @@ static void test_export_matches_native_fixture(const char* repo_root) {
     resolve(out, resolved, sizeof(resolved));
     size_t exported_length = read_file(resolved, exported, sizeof(exported));
     snprintf(
-        fixture_path, sizeof(fixture_path), "%s/upstream/fixtures/tele_radio_t20_sample.sub",
+        fixture_path,
+        sizeof(fixture_path),
+        "%s/upstream/fixtures/tele_radio_t20_sample.sub",
         repo_root);
     size_t fixture_length = read_file(fixture_path, fixture, sizeof(fixture));
     assert(exported_length == fixture_length);
