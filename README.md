@@ -5,7 +5,7 @@ This is only tested with the T20 869 MHz remote. The app also offers 433.92 MHz 
 
 ## What it does
 
-- **Record** at the selected band using the CC1101 preset embedded in the app,
+- **Record** at the selected band using the firmware's FM12K preset,
   decodes the frames (8N1 framing + CRC-16/KERMIT), shows the captured ID and
   button, and saves the key to `/ext/subghz/TeleRadioRemote/`.
 - **Replay** from the button list. OK sends the highlighted button. A short press
@@ -18,7 +18,7 @@ This is only tested with the T20 869 MHz remote. The app also offers 433.92 MHz 
 - Bytes sent `FF FF | ID0 ID1 ID2 | 00 00 | BTN | 00 | CRC_HI CRC_LO`.
   CRC-16/KERMIT over `ID0 ID1 ID2 00 00 BTN 00`, big-endian on the wire.
   Fixed 24-bit code, buttons one-hot `01/02/04`.
-- The preset is written into every saved key file.
+- The FM12K preset name is written into every saved key file.
 
 ## Build
 
@@ -37,9 +37,7 @@ capture a remote, then pick the remote ID and the button and press OK to
 send. After release, frames already queued in the radio's DMA buffer still 
 finish, so transmission ends a few frames later.
 
-The stock firmware declines transmission at the 869 MHz frequency. Enable unsupported
-Sub-GHz frequencies on stock firmware or use custom firmware which removes the regional
-transmit lock entirely and exposes all supported frequencies.
+The stock firmware applies its regional transmit rules to Send on the 869 MHz band.
 
 ## License
 

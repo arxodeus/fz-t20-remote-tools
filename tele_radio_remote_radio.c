@@ -2,24 +2,13 @@
 
 #include <furi_hal_subghz.h>
 #include <string.h>
+#include <subghz/devices/cc1101_configs.h>
 #include <toolbox/level_duration.h>
 
 #include "tele_radio_remote_core.h"
 
-/* CC1101 custom preset 2-FSK, RX BW 270.8 kHz, deviation around 15.9 kHz,
- * GDO0 = async serial data, async continuous mode. Register pairs, 00 00
- * terminator, then the 8-byte PATABLE. */
-const uint8_t trr_cc1101_preset[TRR_CC1101_PRESET_LEN] = {
-    0x02, 0x0D, 0x0B, 0x06, 0x08, 0x32, 0x07, 0x04, 0x14, 0x00, 0x13, 0x02,
-    0x12, 0x04, 0x11, 0x36, 0x10, 0x69, 0x15, 0x32, 0x18, 0x18, 0x19, 0x16,
-    0x1D, 0x91, 0x1C, 0x00, 0x1B, 0x07, 0x20, 0xFB, 0x22, 0x10, 0x21, 0x56,
-    0x00, 0x00, /* terminator */
-    0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* PATABLE */
-};
-_Static_assert(sizeof(trr_cc1101_preset) == TRR_CC1101_PRESET_LEN, "preset length mismatch");
-
 static void tele_radio_remote_radio_load(uint32_t freq_hz) {
-    furi_hal_subghz_load_custom_preset(trr_cc1101_preset);
+    furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_2fsk_dev12khz_async_regs);
     furi_hal_subghz_set_frequency_and_path(freq_hz);
 }
 

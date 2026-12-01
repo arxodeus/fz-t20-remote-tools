@@ -164,11 +164,7 @@ TRRSaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
             break;
         if(!flipper_format_write_uint32(fff, "Frequency", &freq, 1))
             break;
-        if(!flipper_format_write_string_cstr(fff, "Preset", "FuriHalSubGhzPresetCustom"))
-            break;
-        if(!flipper_format_write_string_cstr(fff, "Custom_preset_module", "CC1101"))
-            break;
-        if(!flipper_format_write_hex(fff, "Custom_preset_data", trr_cc1101_preset, sizeof(trr_cc1101_preset)))
+        if(!flipper_format_write_string_cstr(fff, "Preset", TRR_RADIO_PRESET_NAME))
             break;
         if(!flipper_format_write_string_cstr(fff, "Protocol", TRR_PROTOCOL_NAME))
             break;

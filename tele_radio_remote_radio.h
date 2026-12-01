@@ -1,6 +1,6 @@
 #pragma once
 
-/* Flipper HAL for the radio with custom CC1101 preset, async RX and async TX. */
+/* Flipper HAL for the radio with the stock FM12K preset, async RX and async TX. */
 
 #include <furi.h>
 #include <stdbool.h>
@@ -12,11 +12,10 @@ extern "C" {
 
 typedef void (*TRRRxEdgeCallback)(bool level, uint32_t duration_us, void* ctx);
 
-/* CC1101 custom preset register blob. */
-#define TRR_CC1101_PRESET_LEN 46u
-extern const uint8_t trr_cc1101_preset[TRR_CC1101_PRESET_LEN];
+/* Preset name written into saved key files. */
+#define TRR_RADIO_PRESET_NAME "FuriHalSubGhzPreset2FSKDev12KAsync"
 
-/* Reset radio, load the custom preset and set `freq_hz`. */
+/* Reset radio, load FM12K and set `freq_hz`. */
 void tele_radio_remote_radio_init(uint32_t freq_hz);
 
 /* Start edge capture at `freq_hz`. Callback runs in ISR context. */

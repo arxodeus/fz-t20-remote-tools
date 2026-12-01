@@ -3,6 +3,7 @@
 
 #include <furi_hal_subghz.h>
 #include <string.h>
+#include <subghz/devices/cc1101_configs.h>
 
 static int failures = 0;
 #define CHECK(cond)                                                \
@@ -22,6 +23,8 @@ static uint32_t hal_tick;
 #define MAX_RUNS 200000
 static LevelDuration out[MAX_RUNS];
 static size_t out_n;
+
+const uint8_t subghz_device_cc1101_preset_2fsk_dev12khz_async_regs[] = {0};
 
 void furi_delay_ms(uint32_t ms) {
     hal_tick += ms;
