@@ -34,8 +34,8 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: tele_radio_remote.fap
-          path: dist/tele_radio_remote.fap
+          name: t20_remote_tools.fap
+          path: dist/t20_remote_tools.fap
           if-no-files-found: error
           retention-days: 14
 
@@ -62,6 +62,6 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/tele_radio_remote.fap
+          files: dist/t20_remote_tools.fap
           fail_on_unmatched_files: true
-          name: ${{ github.ref_name }} - Tele Radio T20 FAP
+          name: ${{ github.ref_name }} - T20 Remote Tools FAP

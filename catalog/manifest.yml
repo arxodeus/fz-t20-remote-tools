@@ -1,0 +1,20 @@
+# Manifest for applications/Sub-GHz/t20_remote_tools/manifest.yml in the
+# Flipper Apps Catalog. commit_sha must be the exact public commit that also
+# contains the screenshots and changelog at submission time.
+# Release preflight uploads a validated manifest for a supplied SHA or the
+# matching version tag in the public source repository.
+sourcecode:
+  type: git
+  location:
+    origin: https://github.com/arxodeus/fz-t20-remote-tools.git
+    commit_sha: "0000000000000000000000000000000000000000"
+short_description: Record, save, and replay signals from Tele Radio T20 compatible remotes
+description: |
+  Record, save, and export signals from Tele Radio T20 compatible remotes.
+
+  Recording was tested with a T20 remote at 869.85 MHz using the stock FM12K preset.
+  433.92 MHz is available for compatible hardware and is unverified.
+  Send is available only when the stock firmware permits transmission in your region.
+changelog: "@docs/changelog.md"
+screenshots:
+  - screenshots/remote-list.png

@@ -1,45 +1,60 @@
 #include <furi.h>
-#include <flipper_format.h>
 #include <gui/modules/dialog_ex.h>
 #include <gui/modules/submenu.h>
+#include <gui/modules/text_input.h>
 #include <gui/modules/variable_item_list.h>
 #include <gui/view_holder.h>
 #include <gui/view_stack.h>
 #include <stdatomic.h>
-#include <storage/storage.h>
+#include <string.h>
 
-#include "tele_radio_remote_core.h"
-#include "tele_radio_remote_radio.h"
-#include "tele_radio_remote_storage.h"
+#include "t20_remote_tools_core.h"
+#include "t20_remote_tools_radio.h"
+#include "t20_remote_tools_storage.h"
 
 #define RX_RING_SIZE 512
 /* How many before needing to go to next page. */
 #define MAX_MENU_REMOTES 200
 #define MORE_INDEX       UINT32_MAX
+#define ADD_REMOTE_INDEX (UINT32_MAX - 1u)
 #define BUTTON_ROWS      3u
 #define BUTTON_STATUS_MS 2000u
 
-/* Settings saved in a FlipperFormat file under apps_data. */
-#define APP_DATA_DIR     EXT_PATH("apps_data/tele_radio_remote")
-#define SETTINGS_PATH    APP_DATA_DIR "/settings.cfg"
-#define SETTINGS_HEADER  "Flipper Tele Radio Remote Settings"
-#define SETTINGS_VERSION 1
-
 /* The frequency bands in ascending order. */
-static const uint32_t band_options[] = {TRR_FREQUENCY_433_HZ, TRR_FREQUENCY_HZ};
-static const char* const band_labels[2] = {"433", "869"};
+static const uint32_t band_options[] = {
+    T20_FREQUENCY_433_92_HZ,
+    T20_FREQUENCY_869_85_HZ,
+};
+static const char* const band_labels[] = {"433", "869"};
 #define BAND_COUNT   COUNT_OF(band_options)
-#define BAND_DEFAULT TRR_FREQUENCY_HZ
+#define BAND_DEFAULT T20_FREQUENCY_869_85_HZ
 
 static size_t band_index(uint32_t freq_hz) {
-    return freq_hz == TRR_FREQUENCY_433_HZ ? 0 : 1;
+    size_t def = 0;
+    for(size_t i = 0; i < BAND_COUNT; i++) {
+        if(band_options[i] == freq_hz) return i;
+        if(band_options[i] == BAND_DEFAULT) def = i;
+    }
+    return def;
+}
+
+static bool band_known(uint32_t freq_hz) {
+    for(size_t i = 0; i < BAND_COUNT; i++)
+        if(band_options[i] == freq_hz) return true;
+    return false;
+}
+
+static const char* freq_label(uint32_t freq_hz) {
+    for(size_t i = 0; i < BAND_COUNT; i++)
+        if(band_options[i] == freq_hz) return band_labels[i];
+    return "???";
 }
 
 /* Frames per send, first 1 to 10 by 1, then 10 to 100 by 10. */
 static const uint8_t repeat_options[] =
     {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
 #define REPEAT_OPTIONS_COUNT COUNT_OF(repeat_options)
-#define REPEAT_DEFAULT       TRR_TX_REPEATS
+#define REPEAT_DEFAULT       T20_TX_REPEATS
 
 static size_t repeat_index(uint32_t v) {
     size_t best = 0;
@@ -58,7 +73,10 @@ typedef enum {
     Result,
     Settings,
     Backup,
-    DeleteKey
+    DeleteKey,
+    AddId,
+    AddButton,
+    AddBand
 } Screen;
 typedef enum {
     Back,
@@ -67,7 +85,10 @@ typedef enum {
     Export,
     Accept,
     Discard,
-    Delete
+    Delete,
+    Add,
+    IdEntered,
+    ButtonEntered
 } Action;
 typedef struct {
     Action action;
@@ -80,18 +101,27 @@ typedef struct {
     VariableItemList* settings;
     DialogEx* dialog;
     DialogEx* buttons_dialog;
+    DialogEx* buttons_bands;
+    TextInput* text_input;
     ViewStack* buttons_stack;
     View* buttons_input;
     FuriMessageQueue* events;
     Screen screen;
     Screen back_screen;
+    Screen input_back;
     uint32_t selected;
     uint32_t cur_id;
-    uint8_t button_selected;
-    uint32_t* buttons;
+    uint32_t pending_id;
+    uint32_t pending_freq;
+    uint8_t pending_button;
+    T20KeyEntry button_selected;
+    T20KeyEntry* buttons;
     size_t button_count;
     atomic_uint button_index;
     char buttons_status[32];
+    char band_column[1 + BUTTON_ROWS * (sizeof("\n869.85 MHz") - 1)];
+    bool add_footer;
+    bool send_blocked;
     bool button_status;
     uint32_t button_status_tick;
     size_t hidden_remotes;
@@ -99,7 +129,8 @@ typedef struct {
     atomic_bool settings_dirty;
     uint64_t pending_key;
     char dialog_text[128];
-    TRRDecoder decoder;
+    char input_text[16];
+    T20Decoder decoder;
     atomic_uint rx_head, rx_tail;
     uint8_t rx_ring[RX_RING_SIZE];
     atomic_bool busy, ok_down, was_tap, cancel;
@@ -108,7 +139,7 @@ typedef struct {
     atomic_uint press_tick, hold_ms, last_release_tick; /* timing (ticks) */
     bool tracking_press; /* GUI input only */
     InputKey shortcut_key;
-    uint8_t shortcut_button;
+    uint32_t shortcut_row;
 } App;
 
 _Static_assert(__atomic_always_lock_free(sizeof(atomic_uint), 0),
@@ -137,6 +168,11 @@ static void dialog_cb(DialogExResult result, void* ctx) {
          result == DialogExResultRight  ? Delete :
                                           Discard,
          0);
+}
+
+static void hex_input_cb(void* ctx) {
+    App* app = ctx;
+    post(app, app->screen == AddId ? IdEntered : ButtonEntered, 0);
 }
 
 static void detach(App* app) {
@@ -179,9 +215,10 @@ static void show_home(App* app) {
     app->buttons = NULL;
     app->button_count = 0;
     submenu_reset(app->menu);
-    submenu_set_header(app->menu, "Tele Radio T20");
+    submenu_set_header(app->menu, "T20 Remote Tools");
     submenu_add_item(app->menu, "Record", 0, home_cb, app);
     submenu_add_item(app->menu, "Settings", 1, home_cb, app);
+    submenu_add_item(app->menu, "Add remote", ADD_REMOTE_INDEX, home_cb, app);
     uint32_t* ids = NULL;
     size_t count = tele_radio_remote_storage_list_ids(MAX_MENU_REMOTES, &ids);
     char label[32];
@@ -201,6 +238,39 @@ static void show_home(App* app) {
     view_holder_set_view(app->holder, submenu_get_view(app->menu));
 }
 
+static void show_hex_input(App* app, Screen screen, const char* header) {
+    detach(app);
+    app->input_text[0] = '\0';
+    text_input_set_header_text(app->text_input, header);
+    atomic_store(&app->cancel, false);
+    app->screen = screen;
+    view_holder_set_view(app->holder, text_input_get_view(app->text_input));
+}
+
+static void show_id_input(App* app, const char* header) {
+    app->input_back = Home;
+    app->pending_freq = atomic_load(&app->freq_hz);
+    show_hex_input(app, AddId, header);
+}
+
+static void show_button_input(App* app, const char* header) {
+    show_hex_input(app, AddButton, header);
+}
+
+static void show_band_picker(App* app) {
+    detach(app);
+    submenu_reset(app->menu);
+    submenu_set_header(app->menu, "Band for this key");
+    char label[16];
+    for(size_t i = 0; i < BAND_COUNT; i++) {
+        snprintf(label, sizeof(label), "%s MHz", band_labels[i]);
+        submenu_add_item(app->menu, label, (uint32_t)i, home_cb, app);
+    }
+    submenu_set_selected_item(app->menu, band_index(app->pending_freq));
+    app->screen = AddBand;
+    view_holder_set_view(app->holder, submenu_get_view(app->menu));
+}
+
 static void send_input(App* app, InputType type) {
     if(type == InputTypePress) {
         if(atomic_load(&app->cancel)) return;
@@ -216,8 +286,8 @@ static void send_input(App* app, InputType type) {
         atomic_store(&app->ok_down, true);
         atomic_store(&app->press_tick, now);
         atomic_store(&app->hold_ms, 0);
-        uint32_t button = app->buttons[atomic_load(&app->button_index)];
-        if(!post(app, Send, button)) {
+        uint32_t row = atomic_load(&app->button_index);
+        if(!post(app, Send, row)) {
             app->tracking_press = false;
             atomic_store(&app->ok_down, false);
             atomic_store(&app->busy, false);
@@ -237,30 +307,35 @@ static void send_input(App* app, InputType type) {
 static bool buttons_input_cb(InputEvent* event, void* ctx) {
     App* app = ctx;
     if(event->key == InputKeyOk) {
-        send_input(app, event->type);
+        if(atomic_load(&app->button_index) == app->button_count) {
+            if(event->type == InputTypePress && !atomic_load(&app->cancel)) post(app, Add, 0);
+        } else {
+            send_input(app, event->type);
+        }
         return true;
     }
     bool sending = app->tracking_press || atomic_load(&app->busy);
     bool ready = !sending && !atomic_load(&app->cancel);
     if(event->key == InputKeyLeft || event->key == InputKeyRight) {
-        if(event->type == InputTypePress && ready) {
+        if(event->type == InputTypePress && ready &&
+           atomic_load(&app->button_index) < app->button_count) {
             app->shortcut_key = event->key;
-            app->shortcut_button = app->buttons[atomic_load(&app->button_index)];
+            app->shortcut_row = atomic_load(&app->button_index);
         } else if(event->key == app->shortcut_key) {
             if(event->type == InputTypeShort && ready)
-                post(app, event->key == InputKeyLeft ? Export : Delete, app->shortcut_button);
+                post(app, event->key == InputKeyLeft ? Export : Delete, app->shortcut_row);
             if(event->type == InputTypeRelease) app->shortcut_key = InputKeyMAX;
         }
         return true;
     }
     if(event->key == InputKeyUp || event->key == InputKeyDown) {
-        if(ready && (event->type == InputTypeShort || event->type == InputTypeRepeat) &&
-           app->button_count > 1) {
+        if(ready && (event->type == InputTypeShort || event->type == InputTypeRepeat)) {
+            size_t entries = app->button_count + 1;
             size_t index = atomic_load(&app->button_index);
             if(event->key == InputKeyUp)
-                index = index ? index - 1 : app->button_count - 1;
+                index = index ? index - 1 : entries - 1;
             else
-                index = index + 1 == app->button_count ? 0 : index + 1;
+                index = index + 1 == entries ? 0 : index + 1;
             atomic_store(&app->button_index, index);
             post(app, Select, 0);
         }
@@ -271,15 +346,43 @@ static bool buttons_input_cb(InputEvent* event, void* ctx) {
 
 static void render_buttons(App* app) {
     char text[80];
+    char bands[sizeof(app->band_column)] = "";
     size_t used = snprintf(text, sizeof(text), "%s", app->buttons_status);
+    size_t band_used = 0;
     size_t selected = atomic_load(&app->button_index);
+    size_t entries = app->button_count + 1;
     size_t start = selected < BUTTON_ROWS ? 0 : selected - BUTTON_ROWS + 1;
-    for(size_t i = start; i < app->button_count && i < start + BUTTON_ROWS; i++) {
-        used += snprintf(
-            text + used, sizeof(text) - used, "\n%c Button %02X", i == selected ? '>' : ' ',
-            (unsigned int)(uint8_t)app->buttons[i]);
+    for(size_t i = start; i < entries && i < start + BUTTON_ROWS; i++) {
+        if(used >= sizeof(text)) break;
+        if(i == app->button_count)
+            used += snprintf(
+                text + used, sizeof(text) - used, "\n%c + Add button", i == selected ? '>' : ' ');
+        else {
+            used += snprintf(
+                text + used, sizeof(text) - used, "\n%c Button %02X", i == selected ? '>' : ' ',
+                (unsigned int)app->buttons[i].button);
+            band_used += snprintf(
+                bands + band_used, sizeof(bands) - band_used, "\n%s MHz",
+                freq_label(app->buttons[i].freq_hz));
+        }
     }
     dialog_ex_set_text(app->buttons_dialog, text, 2, 10, AlignLeft, AlignTop);
+    if(strcmp(app->band_column, bands) != 0) {
+        snprintf(app->band_column, sizeof(app->band_column), "%s", bands);
+        dialog_ex_set_text(app->buttons_bands, bands, 126, 10, AlignRight, AlignTop);
+    }
+
+    bool add_footer = selected == app->button_count;
+    bool send_blocked =
+        !add_footer && !tele_radio_remote_radio_tx_allowed(app->buttons[selected].freq_hz);
+    if(add_footer != app->add_footer || send_blocked != app->send_blocked) {
+        dialog_ex_set_left_button_text(app->buttons_dialog, add_footer ? NULL : "Export");
+        dialog_ex_set_center_button_text(
+            app->buttons_dialog, add_footer ? "Add" : (send_blocked ? "Unavailable" : "Send"));
+        dialog_ex_set_right_button_text(app->buttons_dialog, add_footer ? NULL : "Delete");
+        app->add_footer = add_footer;
+        app->send_blocked = send_blocked;
+    }
 }
 
 static void set_buttons_status(App* app, const char* text) {
@@ -291,15 +394,21 @@ static void set_buttons_status(App* app, const char* text) {
 static void show_buttons(App* app) {
     detach(app);
     free(app->buttons);
-    app->button_count = tele_radio_remote_storage_list_buttons(app->cur_id, &app->buttons);
+    app->button_count = tele_radio_remote_storage_list_keys(app->cur_id, &app->buttons);
     if(app->button_count == 0) {
         show_home(app);
         return;
     }
 
     size_t selected = 0;
-    while(selected + 1 < app->button_count && app->buttons[selected] < app->button_selected)
+    while(selected + 1 < app->button_count) {
+        T20KeyEntry entry = app->buttons[selected];
+        if(entry.button > app->button_selected.button ||
+           (entry.button == app->button_selected.button &&
+            entry.freq_hz >= app->button_selected.freq_hz))
+            break;
         selected++;
+    }
     app->button_selected = app->buttons[selected];
     atomic_store(&app->button_index, selected);
     app->buttons_status[0] = '\0';
@@ -319,11 +428,17 @@ static void show_buttons(App* app) {
     view_holder_set_view(app->holder, view_stack_get_view(app->buttons_stack));
 }
 
-static void export_button(App* app, uint8_t button) {
-    app->button_selected = button;
+static void export_button(App* app, uint32_t row) {
+    if(row >= app->button_count) return;
+    T20KeyEntry* entry = &app->buttons[row];
+    app->button_selected = *entry;
     char path[112];
-    if(tele_radio_remote_storage_export_key(trr_make_key(app->cur_id, button), path, sizeof(path))) {
-        snprintf(app->dialog_text, sizeof(app->dialog_text), "Exported to\n%s", path);
+    if(tele_radio_remote_storage_export_key(
+           t20_make_key(app->cur_id, entry->button), entry->freq_hz, path, sizeof(path))) {
+        const char* name = strrchr(path, '/');
+        snprintf(
+            app->dialog_text, sizeof(app->dialog_text),
+            "apps_data/\nt20_remote_tools/exports\n%.36s", name ? name + 1 : path);
         show_message(app, Result, "Exported", app->dialog_text, "Done", NULL);
     } else {
         show_message(app, Result, "Export failed", "Check the SD card.", "Done", NULL);
@@ -331,20 +446,22 @@ static void export_button(App* app, uint8_t button) {
     app->back_screen = Buttons;
 }
 
-static void confirm_delete(App* app, uint8_t button) {
-    app->button_selected = button;
-    char name[32];
-    trr_make_key_filename(name, sizeof(name), app->cur_id, button);
-    snprintf(app->dialog_text, sizeof(app->dialog_text), "%s\nDelete?", name);
+static void confirm_delete(App* app, uint32_t row) {
+    if(row >= app->button_count) return;
+    T20KeyEntry* entry = &app->buttons[row];
+    app->button_selected = *entry;
+    app->pending_button = entry->button;
+    app->pending_freq = entry->freq_hz;
+    snprintf(
+        app->dialog_text, sizeof(app->dialog_text), "Button %02X\n%s MHz",
+        (unsigned int)entry->button, freq_label(entry->freq_hz));
     show_dialog(app, DeleteKey, "Delete key file", app->dialog_text, NULL, "Cancel", "Delete");
 }
 
 /* ISR context, only push quantized cells into the ring buffer */
 static void rx_edge_cb(bool level, uint32_t duration_us, void* ctx) {
     App* app = ctx;
-    uint32_t cells = (duration_us + TRR_TE_US / 2) / TRR_TE_US;
-    if(cells == 0) cells = 1;
-    if(cells > 32) cells = 32;
+    uint32_t cells = t20_cells_for_duration(duration_us);
     for(uint32_t i = 0; i < cells; i++) {
         size_t next = (app->rx_head + 1) % RX_RING_SIZE;
         if(next != app->rx_tail) {
@@ -359,34 +476,25 @@ static void format_capture(App* app) {
         app->dialog_text,
         sizeof(app->dialog_text),
         "ID %06lX   Button %02X",
-        (unsigned long)trr_key_id(app->pending_key),
-        trr_key_button(app->pending_key));
+        (unsigned long)t20_key_id(app->pending_key),
+        t20_key_button(app->pending_key));
 }
 
 /* Show where the blocking backup is. */
 static void show_backup(App* app) {
-    char path[64];
-    tele_radio_remote_storage_backup_path(app->pending_key, path, sizeof(path));
-    const char* name = strrchr(path, '/');
-    name = name ? name + 1 : path;
-    snprintf(
-        app->dialog_text,
-        sizeof(app->dialog_text),
-        "%.*s\n%s",
-        (int)(name - path),
-        path,
-        name);
+    tele_radio_remote_storage_format_backup_location(
+        app->pending_key, app->freq_hz, app->dialog_text, sizeof(app->dialog_text));
     show_dialog(app, Backup, "Old backup in the way", app->dialog_text, NULL, "Keep", "Delete");
 }
 
 static void save_capture(App* app, bool replace) {
-    TRRSaveResult result =
+    T20SaveResult result =
         tele_radio_remote_storage_save_key(app->pending_key, app->freq_hz, replace);
-    if(result == TRRSaveBackupExists) {
+    if(result == T20SaveBackupExists) {
         show_backup(app);
         return;
     }
-    bool saved = result == TRRSaveOk;
+    bool saved = result == T20SaveOk;
     format_capture(app);
     show_message(
         app,
@@ -397,14 +505,45 @@ static void save_capture(App* app, bool replace) {
         NULL);
 }
 
+static void save_manual_key(App* app, uint8_t button) {
+    app->pending_key = t20_make_key(app->pending_id, button);
+    app->cur_id = app->pending_id;
+    app->button_selected = (T20KeyEntry){.button = button, .freq_hz = app->pending_freq};
+    app->back_screen = Buttons;
+    if(tele_radio_remote_storage_key_exists(app->pending_key, app->pending_freq)) {
+        snprintf(
+            app->dialog_text,
+            sizeof(app->dialog_text),
+            "ID %06lX  Button %02X\n%s MHz\nAlready saved",
+            (unsigned long)app->pending_id,
+            (unsigned int)button,
+            freq_label(app->pending_freq));
+        show_message(app, Result, "Already saved", app->dialog_text, "Done", NULL);
+        return;
+    }
+    if(tele_radio_remote_storage_save_key(app->pending_key, app->pending_freq, false) ==
+        T20SaveOk) {
+        snprintf(
+            app->dialog_text,
+            sizeof(app->dialog_text),
+            "ID %06lX  Button %02X\n%s MHz",
+            (unsigned long)app->pending_id,
+            (unsigned int)button,
+            band_labels[band_index(app->pending_freq)]);
+        show_message(app, Result, "Saved", app->dialog_text, "Done", NULL);
+    } else {
+        show_message(app, Result, "Save failed", "Check the SD card.", "Done", NULL);
+    }
+}
+
 static void drain_rx(App* app) {
     while(!atomic_load(&app->cancel) && app->rx_tail != app->rx_head) {
         uint8_t cell = app->rx_ring[app->rx_tail];
         app->rx_tail = (app->rx_tail + 1) % RX_RING_SIZE;
-        trr_decoder_feed_cell(&app->decoder, cell);
-        if(trr_decoder_poll(&app->decoder, &app->pending_key)) {
+        t20_decoder_feed_cell(&app->decoder, cell);
+        if(t20_decoder_poll(&app->decoder, &app->pending_key)) {
             tele_radio_remote_radio_rx_stop();
-            bool exists = tele_radio_remote_storage_key_exists(app->pending_key);
+            bool exists = tele_radio_remote_storage_key_exists(app->pending_key, app->freq_hz);
             /* Finish pending input before saving. */
             view_holder_set_view(app->holder, NULL);
             if(atomic_load(&app->cancel)) {
@@ -459,27 +598,34 @@ static void show_button_status(App* app, const char* status) {
     app->button_status = true;
 }
 
-static void send_button(App* app, uint8_t button) {
+static void send_button(App* app, uint32_t row) {
     if(atomic_load(&app->cancel)) return;
-    char name[32];
-    trr_make_key_filename(name, sizeof(name), app->cur_id, button);
-    uint64_t key;
-    uint32_t frequency;
-    if(!tele_radio_remote_storage_load_key(name, &key, &frequency)) {
+    if(row >= app->button_count) return;
+    T20KeyEntry* entry = &app->buttons[row];
+    if(!tele_radio_remote_radio_tx_allowed(entry->freq_hz)) {
+        snprintf(
+            app->dialog_text, sizeof(app->dialog_text),
+            "Stock firmware blocks TX at %s MHz.", freq_label(entry->freq_hz));
+        show_message(app, Result, "Send unavailable", app->dialog_text, "Done", NULL);
+        app->back_screen = Buttons;
+        return;
+    }
+    uint64_t key = t20_make_key(app->cur_id, entry->button);
+    if(!tele_radio_remote_storage_validate_key(key, entry->freq_hz)) {
         show_button_status(app, "Cannot read key file");
         return;
     }
     uint32_t sent = 0;
-    TRRTxResult result = tele_radio_remote_radio_tx_stream(
-        key, frequency, TRR_TX_MAX_FRAMES, tx_should_continue, tx_progress, app, &sent);
-    if(result == TRRTxCancelled) return;
+    T20TxResult result = tele_radio_remote_radio_tx_stream(
+        key, entry->freq_hz, T20_TX_MAX_FRAMES, tx_should_continue, tx_progress, app, &sent);
+    if(result == T20TxCancelled) return;
     char status[32];
-    if(result == TRRTxBlocked) {
+    if(result == T20TxBlocked) {
         snprintf(status, sizeof(status), "TX blocked by region");
-    } else if(result == TRRTxTimeout) {
+    } else if(result == T20TxTimeout) {
         snprintf(status, sizeof(status), "Radio timed out");
-    } else if(sent >= TRR_TX_MAX_FRAMES) {
-        snprintf(status, sizeof(status), "Stopped: %us limit", (unsigned)TRR_TX_MAX_SECONDS);
+    } else if(sent >= T20_TX_MAX_FRAMES) {
+        snprintf(status, sizeof(status), "Stopped: %us limit", (unsigned)T20_TX_MAX_SECONDS);
     } else {
         atomic_fetch_add(&app->frames_total, sent);
         if(show_frame_counter(app))
@@ -495,49 +641,15 @@ static void send_button(App* app, uint8_t button) {
 }
 
 static bool app_save_settings(App* app) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
-    storage_common_mkdir(storage, EXT_PATH("apps_data"));
-    storage_common_mkdir(storage, APP_DATA_DIR);
-    FlipperFormat* fff = flipper_format_file_alloc(storage);
-    bool saved = false;
-    do {
-        if(!flipper_format_file_open_always(fff, SETTINGS_PATH)) break;
-        uint32_t version = SETTINGS_VERSION;
-        uint32_t band = app->freq_hz;
-        uint32_t repeats = app->tx_repeats;
-        if(!flipper_format_write_header_cstr(fff, SETTINGS_HEADER, version)) break;
-        saved = flipper_format_write_uint32(fff, "Band", &band, 1) &&
-                flipper_format_write_uint32(fff, "Repeats", &repeats, 1);
-    } while(false);
-    saved = flipper_format_file_close(fff) && saved;
-    flipper_format_free(fff);
-    furi_record_close(RECORD_STORAGE);
-    return saved;
+    return tele_radio_remote_storage_save_settings(app->freq_hz, app->tx_repeats);
 }
 
 static void app_load_settings(App* app) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
-    FlipperFormat* fff = flipper_format_file_alloc(storage);
-    do {
-        if(!flipper_format_file_open_existing(fff, SETTINGS_PATH)) break;
-        FuriString* header = furi_string_alloc();
-        uint32_t version = 0;
-        bool ok = flipper_format_read_header(fff, header, &version) &&
-                  version == SETTINGS_VERSION && furi_string_equal(header, SETTINGS_HEADER);
-        furi_string_free(header);
-        if(!ok) break;
-        uint32_t band = 0;
-        if(flipper_format_read_uint32(fff, "Band", &band, 1) &&
-           (band == TRR_FREQUENCY_HZ || band == TRR_FREQUENCY_433_HZ))
-            app->freq_hz = band; /* accept only known bands, keep default 869 MHz */
-        uint32_t repeats = 0;
-        if(flipper_format_rewind(fff) && flipper_format_read_uint32(fff, "Repeats", &repeats, 1) &&
-           repeats >= 1 && repeats <= 100)
-            app->tx_repeats = repeat_options[repeat_index(repeats)];
-    } while(false);
-    flipper_format_file_close(fff);
-    flipper_format_free(fff);
-    furi_record_close(RECORD_STORAGE);
+    uint32_t band = app->freq_hz;
+    uint32_t repeats = app->tx_repeats;
+    tele_radio_remote_storage_load_settings(&band, &repeats);
+    if(band_known(band)) app->freq_hz = band;
+    if(repeats >= 1 && repeats <= 100) app->tx_repeats = repeat_options[repeat_index(repeats)];
 }
 
 /* Settings are saved when leaving the Settings screen. */
@@ -588,11 +700,13 @@ static void select_home_item(App* app, uint32_t index) {
             "%s MHz",
             band_labels[band_index(app->freq_hz)]);
         show_message(app, Recording, "Listening", app->dialog_text, NULL, "Cancel");
-        trr_decoder_init(&app->decoder);
+        t20_decoder_init(&app->decoder);
         app->rx_head = app->rx_tail = 0;
         tele_radio_remote_radio_rx_start(rx_edge_cb, app, app->freq_hz);
     } else if(index == 1) {
         show_settings(app);
+    } else if(index == ADD_REMOTE_INDEX) {
+        show_id_input(app, "Remote ID (6 hex)");
     } else if(index == MORE_INDEX) {
         snprintf(
             app->dialog_text,
@@ -602,7 +716,7 @@ static void select_home_item(App* app, uint32_t index) {
             (unsigned)app->hidden_remotes);
         show_message(app, Result, "Too many remotes", app->dialog_text, "OK", NULL);
     } else {
-        if(app->cur_id != index - 2) app->button_selected = 0;
+        if(app->cur_id != index - 2) app->button_selected = (T20KeyEntry){0};
         app->cur_id = index - 2;
         show_buttons(app);
     }
@@ -631,15 +745,20 @@ int32_t tele_radio_remote_app(void* context) {
     app->dialog = dialog_ex_alloc();
     dialog_ex_set_context(app->dialog, app);
     dialog_ex_set_result_callback(app->dialog, dialog_cb);
+    app->text_input = text_input_alloc();
+    text_input_set_result_callback(
+        app->text_input, hex_input_cb, app, app->input_text, sizeof(app->input_text), true);
     app->buttons_dialog = dialog_ex_alloc();
     dialog_ex_set_left_button_text(app->buttons_dialog, "Export");
     dialog_ex_set_center_button_text(app->buttons_dialog, "Send");
     dialog_ex_set_right_button_text(app->buttons_dialog, "Delete");
+    app->buttons_bands = dialog_ex_alloc();
     app->buttons_input = view_alloc();
     view_set_context(app->buttons_input, app);
     view_set_input_callback(app->buttons_input, buttons_input_cb);
     app->buttons_stack = view_stack_alloc();
     view_stack_add_view(app->buttons_stack, dialog_ex_get_view(app->buttons_dialog));
+    view_stack_add_view(app->buttons_stack, dialog_ex_get_view(app->buttons_bands));
     view_stack_add_view(app->buttons_stack, app->buttons_input);
     app->settings = variable_item_list_alloc();
     app->holder = view_holder_alloc();
@@ -671,8 +790,16 @@ int32_t tele_radio_remote_app(void* context) {
                     app->settings_dirty = false;
                 }
                 if(app->screen == Buttons) {
-                    app->button_selected = app->buttons[atomic_load(&app->button_index)];
+                    size_t index = atomic_load(&app->button_index);
+                    if(index < app->button_count)
+                        app->button_selected = app->buttons[index];
                     show_home(app);
+                } else if(app->screen == AddId || app->screen == AddButton ||
+                          app->screen == AddBand) {
+                    if(app->input_back == Buttons)
+                        show_buttons(app);
+                    else
+                        show_home(app);
                 } else if(app->screen == DeleteKey ||
                           (app->screen == Result && app->back_screen == Buttons)) {
                     show_buttons(app);
@@ -683,6 +810,8 @@ int32_t tele_radio_remote_app(void* context) {
         } else if(app->screen == Home && event.action == Select) {
             select_home_item(app, event.index);
         } else if(app->screen == Buttons && event.action == Select) {
+            size_t index = atomic_load(&app->button_index);
+            if(index < app->button_count) app->button_selected = app->buttons[index];
             render_buttons(app);
         } else if(app->screen == Buttons && event.action == Send) {
             atomic_fetch_add(&app->send_count, 1);
@@ -692,12 +821,37 @@ int32_t tele_radio_remote_app(void* context) {
             export_button(app, event.index);
         } else if(app->screen == Buttons && event.action == Delete) {
             confirm_delete(app, event.index);
+        } else if(app->screen == Buttons && event.action == Add) {
+            app->pending_id = app->cur_id;
+            app->input_back = Buttons;
+            app->pending_freq = atomic_load(&app->freq_hz);
+            show_button_input(app, "Button ID (2 hex)");
+        } else if(app->screen == AddId && event.action == IdEntered) {
+            uint32_t id;
+            if(t20_parse_id_text(app->input_text, &id)) {
+                app->pending_id = id;
+                show_button_input(app, "Button ID (2 hex)");
+            } else {
+                show_id_input(app, "Invalid: 6 hex digits");
+            }
+        } else if(app->screen == AddButton && event.action == ButtonEntered) {
+            uint8_t button;
+            if(t20_parse_button_text(app->input_text, &button)) {
+                app->pending_button = button;
+                show_band_picker(app);
+            } else {
+                show_button_input(app, "Invalid: 2 hex digits");
+            }
+        } else if(app->screen == AddBand && event.action == Select) {
+            app->pending_freq = band_options[event.index];
+            save_manual_key(app, app->pending_button);
         } else if(app->screen == DeleteKey && event.action == Delete) {
-            uint8_t button = app->button_selected;
-            bool ok = tele_radio_remote_storage_delete_key(trr_make_key(app->cur_id, button));
-            char name[32];
-            trr_make_key_filename(name, sizeof(name), app->cur_id, button);
-            snprintf(app->dialog_text, sizeof(app->dialog_text), "%s", name);
+            uint8_t button = app->pending_button;
+            bool ok = tele_radio_remote_storage_delete_key(
+                t20_make_key(app->cur_id, button), app->pending_freq);
+            snprintf(
+                app->dialog_text, sizeof(app->dialog_text), "Button %02X\n%s MHz",
+                (unsigned int)button, freq_label(app->pending_freq));
             show_message(
                 app,
                 Result,
@@ -709,7 +863,7 @@ int32_t tele_radio_remote_app(void* context) {
         } else if(app->screen == Confirm && event.action == Accept) {
             save_capture(app, true);
         } else if(app->screen == Backup && event.action == Delete) {
-            if(tele_radio_remote_storage_remove_backup(app->pending_key)) {
+            if(tele_radio_remote_storage_remove_backup(app->pending_key, app->freq_hz)) {
                 save_capture(app, true);
             } else {
                 show_message(
@@ -730,7 +884,9 @@ int32_t tele_radio_remote_app(void* context) {
     dialog_ex_free(app->dialog);
     view_stack_free(app->buttons_stack);
     view_free(app->buttons_input);
+    dialog_ex_free(app->buttons_bands);
     dialog_ex_free(app->buttons_dialog);
+    text_input_free(app->text_input);
     free(app->buttons);
     furi_record_close(RECORD_GUI);
     tele_radio_remote_radio_deinit();

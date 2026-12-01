@@ -1,0 +1,7 @@
+Filetype: Flipper SubGhz Key File
+Version: 1
+Frequency: 869850000
+Preset: FuriHalSubGhzPreset2FSKDev12KAsync
+Protocol: TeleRadioT20
+Bit: 32
+Key: 00 00 00 00 5A 3C 91 04
