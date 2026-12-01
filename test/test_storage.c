@@ -306,13 +306,14 @@ bool flipper_format_write_hex(
     return fputc('\n', file->stream) != EOF;
 }
 
-static void read_file(const char* path, char* contents, size_t size) {
+static size_t read_file(const char* path, char* contents, size_t size) {
     FILE* file = fopen(path, "rb");
     assert(file);
     size_t length = fread(contents, 1, size - 1, file);
     assert(feof(file) && !ferror(file));
     contents[length] = '\0';
     assert(fclose(file) == 0);
+    return length;
 }
 
 static void test_settings(void) {
@@ -389,10 +390,30 @@ static void test_keys_and_exports(void) {
     assert(!tele_radio_remote_storage_export_key(key, band, first, sizeof(first)));
 }
 
+/* Test if tele_radio_t20_sample.sub is byte-identical to what the export 
+ * path produces for the same key. */
+static void test_export_matches_native_fixture(const char* repo_root) {
+    uint64_t key = t20_make_key(0x5A3C91, 0x04);
+    uint32_t band = T20_FREQUENCY_869_85_HZ;
+    char out[112], resolved[256], exported[512], fixture[512], fixture_path[512];
+    assert(tele_radio_remote_storage_save_key(key, band, false) == T20SaveOk);
+    assert(tele_radio_remote_storage_export_key(key, band, out, sizeof(out)));
+    resolve(out, resolved, sizeof(resolved));
+    size_t exported_length = read_file(resolved, exported, sizeof(exported));
+    snprintf(
+        fixture_path, sizeof(fixture_path), "%s/upstream/fixtures/tele_radio_t20_sample.sub",
+        repo_root);
+    size_t fixture_length = read_file(fixture_path, fixture, sizeof(fixture));
+    assert(exported_length == fixture_length);
+    assert(memcmp(exported, fixture, exported_length) == 0);
+    assert(tele_radio_remote_storage_delete_key(key, band));
+}
+
 int main(int argc, char** argv) {
-    assert(argc == 2 && chdir(argv[1]) == 0);
+    assert(argc == 3 && chdir(argv[1]) == 0);
     test_settings();
     test_keys_and_exports();
+    test_export_matches_native_fixture(argv[2]);
     puts("ALL STORAGE TESTS PASSED");
     return 0;
 }

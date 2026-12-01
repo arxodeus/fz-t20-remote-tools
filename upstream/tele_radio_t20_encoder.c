@@ -1,4 +1,4 @@
-#include "tele_radio_t20_decoder.h"
+#include "tele_radio_t20_encoder.h"
 
 #include "../blocks/encoder.h"
 #include "../blocks/generic.h"
@@ -8,15 +8,10 @@
 
 #define TAG "SubGhzProtocolTeleRadioT20"
 
-#define T20_TX_REPEATS  1u /* default */
-
-typedef struct SubGhzProtocolEncoderTeleRadioT20 SubGhzProtocolEncoderTeleRadioT20;
-
 struct SubGhzProtocolEncoderTeleRadioT20 {
     SubGhzProtocolEncoderBase base;
     SubGhzProtocolBlockEncoder encoder;
     SubGhzBlockGeneric generic;
-    LevelDuration joined; /* stop-bit run + next frame's idle run */
 };
 
 /* 11 frame bytes for a key FF FF | ID | 00 00 | BTN | 00 | CRC_HI CRC_LO */
@@ -53,26 +48,27 @@ static size_t t20_build_frame_cells(uint64_t key, uint8_t* out_cells) {
     return n; /* == T20_FRAME_CELLS */
 }
 
-static void* subghz_protocol_encoder_tele_radio_t20_alloc(SubGhzEnvironment* environment) {
+void* subghz_protocol_encoder_tele_radio_t20_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    SubGhzProtocolEncoderTeleRadioT20* instance = malloc(sizeof(SubGhzProtocolEncoderTeleRadioT20));
+    SubGhzProtocolEncoderTeleRadioT20* instance =
+        malloc(sizeof(SubGhzProtocolEncoderTeleRadioT20));
     instance->base.protocol = &subghz_protocol_tele_radio_t20;
     instance->generic.protocol_name = instance->base.protocol->name;
-    instance->encoder.repeat = T20_TX_REPEATS; /* default until deserialize() runs */
     instance->encoder.size_upload = T20_FRAME_CELLS; /* upper bound, runs merged */
     instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
     instance->encoder.is_running = false;
     return instance;
 }
 
-static void subghz_protocol_encoder_tele_radio_t20_free(void* context) {
+void subghz_protocol_encoder_tele_radio_t20_free(void* context) {
     furi_assert(context);
     SubGhzProtocolEncoderTeleRadioT20* instance = context;
     free(instance->encoder.upload);
     free(instance);
 }
 
-static bool subghz_protocol_encoder_tele_radio_t20_get_upload(SubGhzProtocolEncoderTeleRadioT20* instance) {
+static bool subghz_protocol_encoder_tele_radio_t20_get_upload(
+    SubGhzProtocolEncoderTeleRadioT20* instance) {
     uint8_t cells[T20_FRAME_CELLS];
     t20_build_frame_cells(instance->generic.data, cells);
     size_t index = 0, i = 0;
@@ -85,16 +81,10 @@ static bool subghz_protocol_encoder_tele_radio_t20_get_upload(SubGhzProtocolEnco
         i = j;
     }
     instance->encoder.size_upload = index;
-    /* Frames start with idle HIGH and end with a stop bit (HIGH).
-     * Repeats are joined into one HIGH run so the carrier is continuous. */
-    instance->joined = level_duration_make(
-        true,
-        level_duration_get_duration(instance->encoder.upload[index - 1]) +
-            level_duration_get_duration(instance->encoder.upload[0]));
     return true;
 }
 
-static SubGhzProtocolStatus subghz_protocol_encoder_tele_radio_t20_deserialize(
+SubGhzProtocolStatus subghz_protocol_encoder_tele_radio_t20_deserialize(
     void* context,
     FlipperFormat* flipper_format) {
     furi_assert(context);
@@ -106,47 +96,35 @@ static SubGhzProtocolStatus subghz_protocol_encoder_tele_radio_t20_deserialize(
     SubGhzProtocolStatus ret = SubGhzProtocolStatusError;
     do {
         ret = subghz_block_generic_deserialize(&instance->generic, flipper_format);
-        if(ret != SubGhzProtocolStatusOk)
-            break;
+        if(ret != SubGhzProtocolStatusOk) break;
         if(instance->generic.data_count_bit != T20_KEY_BITS) {
             FURI_LOG_E(TAG, "Wrong number of bits in key");
             ret = SubGhzProtocolStatusErrorValueBitCount;
             break;
         }
-        uint32_t repeats = T20_TX_REPEATS;
+        uint32_t repeats = 1u;
         flipper_format_read_uint32(flipper_format, "Repeat", &repeats, 1);
-        instance->encoder.repeat = repeats;
         if(!subghz_protocol_encoder_tele_radio_t20_get_upload(instance)) {
             ret = SubGhzProtocolStatusErrorEncoderGetUpload;
             break;
         }
-        instance->encoder.is_running = true;
+        /* Stock Send supplies a repeat count. Limit each start to one frame. */
+        instance->encoder.is_running = repeats != 0;
     } while(false);
     return ret;
 }
 
-static void subghz_protocol_encoder_tele_radio_t20_stop(void* context) {
+void subghz_protocol_encoder_tele_radio_t20_stop(void* context) {
     SubGhzProtocolEncoderTeleRadioT20* instance = context;
     instance->encoder.is_running = false;
 }
 
-static LevelDuration subghz_protocol_encoder_tele_radio_t20_yield(void* context) {
+LevelDuration subghz_protocol_encoder_tele_radio_t20_yield(void* context) {
     SubGhzProtocolEncoderTeleRadioT20* instance = context;
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-    size_t last = instance->encoder.size_upload - 1;
-    if(instance->encoder.front == last && instance->encoder.repeat > 1) {
-        instance->encoder.repeat--;
-        instance->encoder.front = 1; /* run 0 is inside the joined run */
-        return instance->joined;
-    }
+    if(!instance->encoder.is_running) return level_duration_reset();
     LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
+    if(++instance->encoder.front == instance->encoder.size_upload)
+        instance->encoder.is_running = false;
     return ret;
 }
 

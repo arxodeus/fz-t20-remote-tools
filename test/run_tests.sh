@@ -35,6 +35,10 @@ CFLAGS="-Wall -Wextra -Werror -std=c11"
 "$dir/radio"
 "${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_storage.c t20_remote_tools_storage.c \
     t20_remote_tools_core.c -o "$dir/storage"
-"$dir/storage" "$dir"
+"$dir/storage" "$dir" "$PWD"
 "${CC:-cc}" $CFLAGS -I. test/test_capture.c t20_remote_tools_core.c -o "$dir/capture"
-"$dir/capture" <&3
+if [ "$capture_given" -eq 0 ]; then
+    "$dir/capture" 000000005A3C9104 3 <&3
+else
+    "$dir/capture" <&3
+fi

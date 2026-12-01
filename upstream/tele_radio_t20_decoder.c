@@ -1,4 +1,5 @@
 #include "tele_radio_t20_decoder.h"
+#include "tele_radio_t20_encoder.h"
 
 #include "../blocks/generic.h"
 
@@ -6,9 +7,9 @@
 #include <string.h>
 
 typedef struct {
-    uint8_t buf[256];   /* recent cells */
-    size_t len;         /* cells in buf */
-    size_t run1;        /* consecutive HIGH cells at tail of buf */
+    uint8_t buf[256]; /* recent cells */
+    size_t len; /* cells in buf */
+    size_t run1; /* consecutive HIGH cells at tail of buf */
     size_t frame_start; /* cell index in buf where a candidate frame starts */
     bool pending;
     bool ready;
@@ -28,8 +29,7 @@ static inline uint32_t t20_cells_for_duration(uint32_t duration_us) {
 
 static bool t20_parse_frame_cells(const uint8_t* cells, uint64_t* key_out) {
     for(size_t i = 0; i < 12; i++)
-        if(cells[i] != 1)
-            return false;
+        if(cells[i] != 1) return false;
     uint8_t bytes[T20_FRAME_BYTES];
     for(size_t b = 0; b < T20_FRAME_BYTES; b++) {
         size_t base = 12 + 10 * b;
@@ -40,17 +40,13 @@ static bool t20_parse_frame_cells(const uint8_t* cells, uint64_t* key_out) {
             v |= (uint8_t)(cells[base + 1 + i] << i); /* LSB first */
         bytes[b] = v;
     }
-    if(bytes[0] != 0xFF || bytes[1] != 0xFF)
-        return false;
+    if(bytes[0] != 0xFF || bytes[1] != 0xFF) return false;
     uint16_t crc = t20_crc16_kermit(&bytes[2], 7);
-    if(((uint16_t)((bytes[9] << 8) | bytes[10])) != crc)
-        return false;
+    if(((uint16_t)((bytes[9] << 8) | bytes[10])) != crc) return false;
     /* 0,1=FF; 2,3,4=ID; 5,6=00; 7=BTN; 8=00; 9,10=CRC */
-    if(bytes[5] != 0 || bytes[6] != 0 || bytes[8] != 0)
-        return false;
+    if(bytes[5] != 0 || bytes[6] != 0 || bytes[8] != 0) return false;
     uint32_t id = ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 8) | bytes[4];
-    if(key_out)
-        *key_out = t20_make_key(id, bytes[7]);
+    if(key_out) *key_out = t20_make_key(id, bytes[7]);
     return true;
 }
 
@@ -86,11 +82,9 @@ static void t20_decoder_feed_cell(T20Decoder* d, uint8_t level) {
 }
 
 static bool t20_decoder_poll(T20Decoder* d, uint64_t* key_out) {
-    if(!d->ready)
-        return false;
+    if(!d->ready) return false;
     d->ready = false;
-    if(key_out)
-        *key_out = d->key;
+    if(key_out) *key_out = d->key;
     return true;
 }
 
@@ -115,15 +109,16 @@ const SubGhzProtocol subghz_protocol_tele_radio_t20 = {
     .name = SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME,
     .type = SubGhzProtocolTypeStatic,
     .flag = SubGhzProtocolFlag_868 | SubGhzProtocolFlag_433 | SubGhzProtocolFlag_FM |
-            SubGhzProtocolFlag_Decodable |
-            SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save,
+            SubGhzProtocolFlag_Decodable | SubGhzProtocolFlag_Load | SubGhzProtocolFlag_Save |
+            SubGhzProtocolFlag_Send,
     .decoder = &subghz_protocol_tele_radio_t20_decoder,
-    .encoder = NULL,
+    .encoder = &subghz_protocol_tele_radio_t20_encoder,
 };
 
 void* subghz_protocol_decoder_tele_radio_t20_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    SubGhzProtocolDecoderTeleRadioT20* instance = malloc(sizeof(SubGhzProtocolDecoderTeleRadioT20));
+    SubGhzProtocolDecoderTeleRadioT20* instance =
+        malloc(sizeof(SubGhzProtocolDecoderTeleRadioT20));
     instance->base.protocol = &subghz_protocol_tele_radio_t20;
     instance->generic.protocol_name = instance->base.protocol->name;
     t20_decoder_init(&instance->core);
@@ -177,8 +172,8 @@ SubGhzProtocolStatus subghz_protocol_decoder_tele_radio_t20_deserialize(
     FlipperFormat* flipper_format) {
     furi_assert(context);
     SubGhzProtocolDecoderTeleRadioT20* instance = context;
-    SubGhzProtocolStatus ret =
-        subghz_block_generic_deserialize_check_count_bit(&instance->generic, flipper_format, T20_KEY_BITS);
+    SubGhzProtocolStatus ret = subghz_block_generic_deserialize_check_count_bit(
+        &instance->generic, flipper_format, T20_KEY_BITS);
     return ret;
 }
 

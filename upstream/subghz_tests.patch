@@ -1,17 +1,42 @@
 diff --git a/applications/debug/unit_tests/tests/subghz/subghz_test.c b/applications/debug/unit_tests/tests/subghz/subghz_test.c
-index 2e25b67..3de3be4 100644
+index 2e25b67..8c26f98 100644
 --- a/applications/debug/unit_tests/tests/subghz/subghz_test.c
 +++ b/applications/debug/unit_tests/tests/subghz/subghz_test.c
-@@ -735,6 +735,30 @@ MU_TEST(subghz_decoder_elplast_test) {
+@@ -25,6 +25,9 @@ static SubGhzReceiver* receiver_handler;
+ //static SubGhzTransmitter* transmitter_handler;
+ static SubGhzFileEncoderWorker* file_worker_encoder_handler;
+ static uint16_t subghz_test_decoder_count = 0;
++static const char subghz_test_t20_key_text[] = SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME
++    " 32bit\r\nKey:0x5A3C9104\r\nID:5A3C91 BTN:04\r\n";
++static bool* subghz_test_t20_keys_match = NULL;
+
+ static void subghz_test_rx_callback(
+     SubGhzReceiver* receiver,
+@@ -35,6 +38,9 @@ static void subghz_test_rx_callback(
+     FuriString* text;
+     text = furi_string_alloc();
+     subghz_protocol_decoder_base_get_string(decoder_base, text);
++    if(subghz_test_t20_keys_match && !furi_string_equal(text, subghz_test_t20_key_text)) {
++        *subghz_test_t20_keys_match = false;
++    }
+     subghz_receiver_reset(receiver_handler);
+     FURI_LOG_T(TAG, "\r\n%s", furi_string_get_cstr(text));
+     furi_string_free(text);
+@@ -735,6 +741,139 @@ MU_TEST(subghz_decoder_elplast_test) {
          "Test decoder " SUBGHZ_PROTOCOL_ELPLAST_NAME " error\r\n");
  }
- 
+
 +MU_TEST(subghz_decoder_tele_radio_t20_test) {
++    bool keys_match = true;
++    subghz_test_t20_keys_match = &keys_match;
++    bool decoded = subghz_decoder_test(
++        EXT_PATH("unit_tests/subghz/tele_radio_t20_raw.sub"), SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME);
++    subghz_test_t20_keys_match = NULL;
++
++    mu_assert(decoded, "Test decoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " error\r\n");
++    mu_assert_int_eq(3, subghz_test_decoder_count);
 +    mu_assert(
-+        subghz_decoder_test(
-+            EXT_PATH("unit_tests/subghz/tele_radio_t20_raw.sub"),
-+            SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME),
-+        "Test decoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " error\r\n");
++        keys_match, "Test decoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " wrong ID/button\r\n");
 +}
 +
 +MU_TEST(subghz_load_tele_radio_t20_test) {
@@ -21,24 +46,136 @@ index 2e25b67..3de3be4 100644
 +
 +    Storage* storage = furi_record_open(RECORD_STORAGE);
 +    FlipperFormat* file = flipper_format_file_alloc(storage);
-+    bool loaded = flipper_format_file_open_existing(
-+                      file, EXT_PATH("unit_tests/subghz/tele_radio_t20_sample.sub")) &&
-+                  subghz_protocol_decoder_base_deserialize(decoder, file) ==
-+                      SubGhzProtocolStatusOk;
++    FuriString* field = furi_string_alloc();
++    FuriString* text = furi_string_alloc();
++    uint32_t value = 0;
++    const char* error = NULL;
++    do {
++        if(!flipper_format_file_open_existing(
++               file, EXT_PATH("unit_tests/subghz/tele_radio_t20_sample.sub"))) {
++            error = "TeleRadioT20 sample key file missing\r\n";
++            break;
++        }
++        if(!flipper_format_read_uint32(file, "Frequency", &value, 1) || value != 869850000u) {
++            error = "TeleRadioT20 sample frequency mismatch\r\n";
++            break;
++        }
++        if(!flipper_format_read_string(file, "Preset", field) ||
++           !furi_string_equal(field, "FuriHalSubGhzPreset2FSKDev12KAsync")) {
++            error = "TeleRadioT20 sample preset mismatch\r\n";
++            break;
++        }
++        if(!flipper_format_read_string(file, "Protocol", field) ||
++           !furi_string_equal(field, SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME)) {
++            error = "TeleRadioT20 sample protocol mismatch\r\n";
++            break;
++        }
++        if(subghz_protocol_decoder_base_deserialize(decoder, file) != SubGhzProtocolStatusOk) {
++            error = "TeleRadioT20 saved key failed to load\r\n";
++            break;
++        }
++        subghz_protocol_decoder_base_get_string(decoder, text);
++        if(!furi_string_equal(text, subghz_test_t20_key_text)) {
++            error = "TeleRadioT20 saved key value mismatch\r\n";
++        }
++    } while(false);
++    furi_string_free(text);
++    furi_string_free(field);
 +    flipper_format_free(file);
 +    furi_record_close(RECORD_STORAGE);
-+    mu_assert(loaded, "TeleRadioT20 saved key failed to load\r\n");
++
++    mu_assert(!error, error);
++}
++
++// the saved key must decode back to itself
++MU_TEST(subghz_encoder_tele_radio_t20_test) {
++    bool keys_match = true;
++    subghz_test_t20_keys_match = &keys_match;
++    bool encoded = subghz_encoder_test(EXT_PATH("unit_tests/subghz/tele_radio_t20_sample.sub"));
++    subghz_test_t20_keys_match = NULL;
++
++    mu_assert(encoded, "Test encoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " error\r\n");
++    mu_assert_int_eq(1, subghz_test_decoder_count);
++    mu_assert(keys_match, "Test encoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " wrong key\r\n");
++}
++
++MU_TEST(subghz_encoder_tele_radio_t20_airtime_test) {
++    SubGhzTransmitter* transmitter =
++        subghz_transmitter_alloc_init(environment_handler, SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME);
++    mu_assert(transmitter, "TeleRadioT20 encoder missing\r\n");
++
++    Storage* storage = furi_record_open(RECORD_STORAGE);
++    FlipperFormat* fixture = flipper_format_file_alloc(storage);
++    FlipperFormat* key = flipper_format_string_alloc();
++    const char* error = NULL;
++    do {
++        if(!flipper_format_file_open_existing(
++               fixture, EXT_PATH("unit_tests/subghz/tele_radio_t20_sample.sub")) ||
++           !stream_copy_full(
++               flipper_format_get_raw_stream(fixture), flipper_format_get_raw_stream(key))) {
++            error = "TeleRadioT20 sample key file missing\r\n";
++            break;
++        }
++
++        uint32_t repeats = 200;
++        if(!flipper_format_insert_or_update_uint32(key, "Repeat", &repeats, 1) ||
++           subghz_transmitter_deserialize(transmitter, key) != SubGhzProtocolStatusOk) {
++            error = "TeleRadioT20 repeat limit test failed to load\r\n";
++            break;
++        }
++        uint32_t duration = 0;
++        for(size_t i = 0; i < T20_FRAME_CELLS; i++) {
++            LevelDuration run = subghz_transmitter_yield(transmitter);
++            if(level_duration_is_reset(run)) break;
++            duration += level_duration_get_duration(run);
++        }
++        if(duration != T20_FRAME_CELLS * T20_TE_US ||
++           !level_duration_is_reset(subghz_transmitter_yield(transmitter))) {
++            error = "TeleRadioT20 output must end after one frame\r\n";
++            break;
++        }
++
++        if(subghz_transmitter_deserialize(transmitter, key) != SubGhzProtocolStatusOk ||
++           level_duration_is_reset(subghz_transmitter_yield(transmitter)) ||
++           !subghz_transmitter_stop(transmitter) ||
++           !level_duration_is_reset(subghz_transmitter_yield(transmitter))) {
++            error = "TeleRadioT20 output must stop on cancellation\r\n";
++            break;
++        }
++
++        repeats = 0;
++        if(!flipper_format_insert_or_update_uint32(key, "Repeat", &repeats, 1) ||
++           subghz_transmitter_deserialize(transmitter, key) != SubGhzProtocolStatusOk ||
++           !level_duration_is_reset(subghz_transmitter_yield(transmitter))) {
++            error = "TeleRadioT20 zero repeats must produce no output\r\n";
++        }
++    } while(false);
++    flipper_format_free(key);
++    flipper_format_free(fixture);
++    furi_record_close(RECORD_STORAGE);
++    subghz_transmitter_free(transmitter);
++
++    mu_assert(!error, error);
 +}
 +
  //test encoders
  MU_TEST(subghz_encoder_princeton_test) {
      mu_assert(
-@@ -1007,6 +1031,8 @@ MU_TEST_SUITE(subghz) {
+@@ -1007,6 +1146,8 @@ MU_TEST_SUITE(subghz) {
      MU_RUN_TEST(subghz_decoder_legrand_test);
      MU_RUN_TEST(subghz_decoder_marantec24_test);
      MU_RUN_TEST(subghz_decoder_elplast_test);
 +    MU_RUN_TEST(subghz_decoder_tele_radio_t20_test);
 +    MU_RUN_TEST(subghz_load_tele_radio_t20_test);
- 
+
      MU_RUN_TEST(subghz_encoder_princeton_test);
      MU_RUN_TEST(subghz_encoder_came_test);
+@@ -1043,6 +1184,8 @@ MU_TEST_SUITE(subghz) {
+     MU_RUN_TEST(subghz_encoder_reversrb2_test);
+     MU_RUN_TEST(subghz_encoder_legrand_test);
+     MU_RUN_TEST(subghz_encoder_elplast_test);
++    MU_RUN_TEST(subghz_encoder_tele_radio_t20_test);
++    MU_RUN_TEST(subghz_encoder_tele_radio_t20_airtime_test);
+
+     MU_RUN_TEST(subghz_random_test);
+     subghz_test_deinit();
