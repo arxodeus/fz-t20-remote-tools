@@ -137,6 +137,38 @@ int main(void) {
         CHECK(!trr_parse_key_filename(NULL, &id, &btn));
     }
 
+    /* manual-entry text parsing */
+    {
+        uint32_t id = 0;
+        uint8_t btn = 0;
+        CHECK(trr_parse_id_text("5A3C91", &id) && id == 0x5A3C91);
+        CHECK(trr_parse_id_text("abcdef", &id) && id == 0xabcdef);
+        CHECK(trr_parse_id_text("000000", &id) && id == 0x000000);
+        CHECK(trr_parse_id_text("FFFFFF", &id) && id == 0xFFFFFF);
+        CHECK(!trr_parse_id_text("5A3C9", &id));
+        CHECK(!trr_parse_id_text("5A3C911", &id));
+        CHECK(!trr_parse_id_text("5A3C9G", &id));
+        CHECK(!trr_parse_id_text("5a3c9 ", &id));
+        CHECK(!trr_parse_id_text("", &id));
+        CHECK(!trr_parse_id_text(NULL, &id));
+        CHECK(!trr_parse_id_text("5A3C91", NULL));
+        CHECK(trr_parse_button_text("01", &btn) && btn == 0x01);
+        CHECK(trr_parse_button_text("FF", &btn) && btn == 0xFF);
+        CHECK(trr_parse_button_text("0a", &btn) && btn == 0x0A);
+        CHECK(trr_parse_button_text("00", &btn) && btn == 0x00);
+        CHECK(!trr_parse_button_text("1", &btn));
+        CHECK(!trr_parse_button_text("011", &btn));
+        CHECK(!trr_parse_button_text("GG", &btn));
+        CHECK(!trr_parse_button_text("", &btn));
+        CHECK(!trr_parse_button_text(NULL, &btn));
+        CHECK(!trr_parse_button_text("01", NULL));
+        uint64_t mk = trr_make_key(id, btn);
+        uint8_t mc[TRR_FRAME_CELLS];
+        trr_build_frame_cells(mk, mc);
+        uint64_t parsed = 0;
+        CHECK(trr_parse_frame_cells(mc, &parsed) && parsed == mk);
+    }
+
     if(failures == 0)
         printf("ALL TESTS PASSED\n");
     return failures ? 1 : 0;

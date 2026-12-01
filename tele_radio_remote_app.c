@@ -2,6 +2,7 @@
 #include <flipper_format.h>
 #include <gui/modules/dialog_ex.h>
 #include <gui/modules/submenu.h>
+#include <gui/modules/text_input.h>
 #include <gui/modules/variable_item_list.h>
 #include <gui/view_holder.h>
 #include <gui/view_stack.h>
@@ -16,6 +17,7 @@
 /* How many before needing to go to next page. */
 #define MAX_MENU_REMOTES 200
 #define MORE_INDEX       UINT32_MAX
+#define ADD_REMOTE_INDEX (UINT32_MAX - 1u)
 #define BUTTON_ROWS      3u
 #define BUTTON_STATUS_MS 2000u
 
@@ -58,7 +60,9 @@ typedef enum {
     Result,
     Settings,
     Backup,
-    DeleteKey
+    DeleteKey,
+    AddId,
+    AddButton
 } Screen;
 typedef enum {
     Back,
@@ -67,7 +71,10 @@ typedef enum {
     Export,
     Accept,
     Discard,
-    Delete
+    Delete,
+    Add,
+    IdEntered,
+    ButtonEntered
 } Action;
 typedef struct {
     Action action;
@@ -80,13 +87,16 @@ typedef struct {
     VariableItemList* settings;
     DialogEx* dialog;
     DialogEx* buttons_dialog;
+    TextInput* text_input;
     ViewStack* buttons_stack;
     View* buttons_input;
     FuriMessageQueue* events;
     Screen screen;
     Screen back_screen;
+    Screen input_back;
     uint32_t selected;
     uint32_t cur_id;
+    uint32_t pending_id;
     uint8_t button_selected;
     uint32_t* buttons;
     size_t button_count;
@@ -99,6 +109,7 @@ typedef struct {
     atomic_bool settings_dirty;
     uint64_t pending_key;
     char dialog_text[128];
+    char input_text[16];
     TRRDecoder decoder;
     atomic_uint rx_head, rx_tail;
     uint8_t rx_ring[RX_RING_SIZE];
@@ -137,6 +148,11 @@ static void dialog_cb(DialogExResult result, void* ctx) {
          result == DialogExResultRight  ? Delete :
                                           Discard,
          0);
+}
+
+static void hex_input_cb(void* ctx) {
+    App* app = ctx;
+    post(app, app->screen == AddId ? IdEntered : ButtonEntered, 0);
 }
 
 static void detach(App* app) {
@@ -182,6 +198,7 @@ static void show_home(App* app) {
     submenu_set_header(app->menu, "Tele Radio T20");
     submenu_add_item(app->menu, "Record", 0, home_cb, app);
     submenu_add_item(app->menu, "Settings", 1, home_cb, app);
+    submenu_add_item(app->menu, "Add remote", ADD_REMOTE_INDEX, home_cb, app);
     uint32_t* ids = NULL;
     size_t count = tele_radio_remote_storage_list_ids(MAX_MENU_REMOTES, &ids);
     char label[32];
@@ -199,6 +216,24 @@ static void show_home(App* app) {
     app->screen = Home;
     app->back_screen = Home;
     view_holder_set_view(app->holder, submenu_get_view(app->menu));
+}
+
+static void show_hex_input(App* app, Screen screen, const char* header) {
+    detach(app);
+    app->input_text[0] = '\0';
+    text_input_set_header_text(app->text_input, header);
+    atomic_store(&app->cancel, false);
+    app->screen = screen;
+    view_holder_set_view(app->holder, text_input_get_view(app->text_input));
+}
+
+static void show_id_input(App* app, const char* header) {
+    app->input_back = Home;
+    show_hex_input(app, AddId, header);
+}
+
+static void show_button_input(App* app, const char* header) {
+    show_hex_input(app, AddButton, header);
 }
 
 static void send_input(App* app, InputType type) {
@@ -237,13 +272,18 @@ static void send_input(App* app, InputType type) {
 static bool buttons_input_cb(InputEvent* event, void* ctx) {
     App* app = ctx;
     if(event->key == InputKeyOk) {
-        send_input(app, event->type);
+        if(atomic_load(&app->button_index) == app->button_count) {
+            if(event->type == InputTypePress && !atomic_load(&app->cancel)) post(app, Add, 0);
+        } else {
+            send_input(app, event->type);
+        }
         return true;
     }
     bool sending = app->tracking_press || atomic_load(&app->busy);
     bool ready = !sending && !atomic_load(&app->cancel);
     if(event->key == InputKeyLeft || event->key == InputKeyRight) {
-        if(event->type == InputTypePress && ready) {
+        if(event->type == InputTypePress && ready &&
+           atomic_load(&app->button_index) < app->button_count) {
             app->shortcut_key = event->key;
             app->shortcut_button = app->buttons[atomic_load(&app->button_index)];
         } else if(event->key == app->shortcut_key) {
@@ -254,13 +294,13 @@ static bool buttons_input_cb(InputEvent* event, void* ctx) {
         return true;
     }
     if(event->key == InputKeyUp || event->key == InputKeyDown) {
-        if(ready && (event->type == InputTypeShort || event->type == InputTypeRepeat) &&
-           app->button_count > 1) {
+        if(ready && (event->type == InputTypeShort || event->type == InputTypeRepeat)) {
+            size_t entries = app->button_count + 1;
             size_t index = atomic_load(&app->button_index);
             if(event->key == InputKeyUp)
-                index = index ? index - 1 : app->button_count - 1;
+                index = index ? index - 1 : entries - 1;
             else
-                index = index + 1 == app->button_count ? 0 : index + 1;
+                index = index + 1 == entries ? 0 : index + 1;
             atomic_store(&app->button_index, index);
             post(app, Select, 0);
         }
@@ -273,11 +313,16 @@ static void render_buttons(App* app) {
     char text[80];
     size_t used = snprintf(text, sizeof(text), "%s", app->buttons_status);
     size_t selected = atomic_load(&app->button_index);
+    size_t entries = app->button_count + 1;
     size_t start = selected < BUTTON_ROWS ? 0 : selected - BUTTON_ROWS + 1;
-    for(size_t i = start; i < app->button_count && i < start + BUTTON_ROWS; i++) {
-        used += snprintf(
-            text + used, sizeof(text) - used, "\n%c Button %02X", i == selected ? '>' : ' ',
-            (unsigned int)(uint8_t)app->buttons[i]);
+    for(size_t i = start; i < entries && i < start + BUTTON_ROWS; i++) {
+        if(i == app->button_count)
+            used += snprintf(
+                text + used, sizeof(text) - used, "\n%c + Add button", i == selected ? '>' : ' ');
+        else
+            used += snprintf(
+                text + used, sizeof(text) - used, "\n%c Button %02X", i == selected ? '>' : ' ',
+                (unsigned int)(uint8_t)app->buttons[i]);
     }
     dialog_ex_set_text(app->buttons_dialog, text, 2, 10, AlignLeft, AlignTop);
 }
@@ -395,6 +440,28 @@ static void save_capture(App* app, bool replace) {
         saved ? app->dialog_text : "Check SD card and backups.",
         "Done",
         NULL);
+}
+
+static void save_manual_key(App* app, uint8_t button) {
+    app->pending_key = trr_make_key(app->pending_id, button);
+    app->cur_id = app->pending_id;
+    app->button_selected = button;
+    app->back_screen = Buttons;
+    if(tele_radio_remote_storage_key_exists(app->pending_key)) {
+        snprintf(
+            app->dialog_text,
+            sizeof(app->dialog_text),
+            "ID %06lX  Button %02X\nAlready saved",
+            (unsigned long)app->pending_id,
+            (unsigned int)button);
+        show_message(app, Result, "Already saved", app->dialog_text, "Done", NULL);
+    } else if(tele_radio_remote_storage_save_key(app->pending_key, app->freq_hz, false) ==
+              TRRSaveOk) {
+        format_capture(app);
+        show_message(app, Result, "Saved", app->dialog_text, "Done", NULL);
+    } else {
+        show_message(app, Result, "Save failed", "Check the SD card.", "Done", NULL);
+    }
 }
 
 static void drain_rx(App* app) {
@@ -593,6 +660,8 @@ static void select_home_item(App* app, uint32_t index) {
         tele_radio_remote_radio_rx_start(rx_edge_cb, app, app->freq_hz);
     } else if(index == 1) {
         show_settings(app);
+    } else if(index == ADD_REMOTE_INDEX) {
+        show_id_input(app, "Remote ID (6 hex)");
     } else if(index == MORE_INDEX) {
         snprintf(
             app->dialog_text,
@@ -631,6 +700,9 @@ int32_t tele_radio_remote_app(void* context) {
     app->dialog = dialog_ex_alloc();
     dialog_ex_set_context(app->dialog, app);
     dialog_ex_set_result_callback(app->dialog, dialog_cb);
+    app->text_input = text_input_alloc();
+    text_input_set_result_callback(
+        app->text_input, hex_input_cb, app, app->input_text, sizeof(app->input_text), true);
     app->buttons_dialog = dialog_ex_alloc();
     dialog_ex_set_left_button_text(app->buttons_dialog, "Export");
     dialog_ex_set_center_button_text(app->buttons_dialog, "Send");
@@ -671,8 +743,15 @@ int32_t tele_radio_remote_app(void* context) {
                     app->settings_dirty = false;
                 }
                 if(app->screen == Buttons) {
-                    app->button_selected = app->buttons[atomic_load(&app->button_index)];
+                    size_t index = atomic_load(&app->button_index);
+                    if(index < app->button_count)
+                        app->button_selected = app->buttons[index];
                     show_home(app);
+                } else if(app->screen == AddId || app->screen == AddButton) {
+                    if(app->input_back == Buttons)
+                        show_buttons(app);
+                    else
+                        show_home(app);
                 } else if(app->screen == DeleteKey ||
                           (app->screen == Result && app->back_screen == Buttons)) {
                     show_buttons(app);
@@ -692,6 +771,24 @@ int32_t tele_radio_remote_app(void* context) {
             export_button(app, event.index);
         } else if(app->screen == Buttons && event.action == Delete) {
             confirm_delete(app, event.index);
+        } else if(app->screen == Buttons && event.action == Add) {
+            app->pending_id = app->cur_id;
+            app->input_back = Buttons;
+            show_button_input(app, "Button ID (2 hex)");
+        } else if(app->screen == AddId && event.action == IdEntered) {
+            uint32_t id;
+            if(trr_parse_id_text(app->input_text, &id)) {
+                app->pending_id = id;
+                show_button_input(app, "Button ID (2 hex)");
+            } else {
+                show_id_input(app, "Invalid: 6 hex digits");
+            }
+        } else if(app->screen == AddButton && event.action == ButtonEntered) {
+            uint8_t button;
+            if(trr_parse_button_text(app->input_text, &button))
+                save_manual_key(app, button);
+            else
+                show_button_input(app, "Invalid: 2 hex digits");
         } else if(app->screen == DeleteKey && event.action == Delete) {
             uint8_t button = app->button_selected;
             bool ok = tele_radio_remote_storage_delete_key(trr_make_key(app->cur_id, button));
@@ -731,6 +828,7 @@ int32_t tele_radio_remote_app(void* context) {
     view_stack_free(app->buttons_stack);
     view_free(app->buttons_input);
     dialog_ex_free(app->buttons_dialog);
+    text_input_free(app->text_input);
     free(app->buttons);
     furi_record_close(RECORD_GUI);
     tele_radio_remote_radio_deinit();

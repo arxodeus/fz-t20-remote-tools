@@ -55,6 +55,11 @@ bool trr_parse_frame_cells(const uint8_t* cells, uint64_t* key_out);
 void trr_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button);
 bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button);
 
+/* Manual entry of 6 hex digits as a 24-bit remote ID. */
+bool trr_parse_id_text(const char* text, uint32_t* id24);
+/* Manual entry of 2 hex digits as a button byte. */
+bool trr_parse_button_text(const char* text, uint8_t* button);
+
 /* Streaming decoder over quantized cells (one call per 423 us cell). */
 typedef struct {
     uint8_t buf[256];   /* recent cells */

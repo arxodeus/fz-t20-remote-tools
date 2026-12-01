@@ -34,6 +34,18 @@ bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button) {
     return true;
 }
 
+bool trr_parse_id_text(const char* text, uint32_t* id24) {
+    return id24 && text && strlen(text) == 6 && read_hex_digits(text, 6, id24);
+}
+
+bool trr_parse_button_text(const char* text, uint8_t* button) {
+    uint32_t value;
+    if(!button || !text || strlen(text) != 2 || !read_hex_digits(text, 2, &value))
+        return false;
+    *button = (uint8_t)value;
+    return true;
+}
+
 uint16_t trr_crc16_kermit(const uint8_t* data, size_t len) {
     uint16_t crc = 0;
     for(size_t i = 0; i < len; i++) {
