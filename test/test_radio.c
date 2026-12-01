@@ -17,7 +17,7 @@ static int failures = 0;
 /* ---- HAL model ---- */
 static FuriHalSubGhzAsyncTxCallback hal_cb;
 static void* hal_ctx;
-static bool hal_tx_allowed = true, hal_in_tx, hal_done, hal_stall;
+static bool hal_tx_allowed = true, hal_in_tx, hal_done, hal_stall, hal_freq_valid = true;
 static uint32_t hal_tx_starts;
 static uint32_t hal_tick;
 #define MAX_RUNS 200000
@@ -54,6 +54,10 @@ void furi_hal_subghz_load_custom_preset(const uint8_t* p) {
 }
 uint32_t furi_hal_subghz_set_frequency_and_path(uint32_t v) {
     return v;
+}
+bool furi_hal_subghz_is_frequency_valid(uint32_t v) {
+    (void)v;
+    return hal_freq_valid;
 }
 void furi_hal_subghz_start_async_rx(FuriHalSubGhzCaptureCallback c, void* x) {
     (void)c;
@@ -160,6 +164,15 @@ int main(void) {
         Press p = {.stop_after = 0};
         tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
         CHECK(sent == 1 && output_is_frames(key, 1));
+    }
+
+    /* firmware frequency policy stops TX-allowed */
+    {
+        CHECK(tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_433_92_HZ));
+        CHECK(tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
+        hal_freq_valid = false;
+        CHECK(!tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
+        hal_freq_valid = true;
     }
 
     /* region block, no TX state entered, stop_async_tx never called */

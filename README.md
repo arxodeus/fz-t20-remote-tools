@@ -1,9 +1,11 @@
 # T20 Remote Tools
 
-Flipper Zero FAP to record, save and replay Tele Radio T20 fixed code remotes.
-This is only tested with the T20 869 MHz remote. The app also offers 433 MHz since it should be the same.
-The discovery and initial python implementation work was done by hand, then the LLM models 
-ChatGPT/Claude/Vibe were used for the Flipper Zero development. All code is human reviewed.
+Flipper Zero FAP to record, save and replay Tele Radio T20 compatible fixed code remotes.
+This is only tested with the T20 869 MHz remote. The app also offers 433 MHz since it should 
+be the same, but it is currently unverified. If you have a T20 compatible remote on the 433 MHz
+band please let me know if it works for you. The discovery and initial python implementation 
+work was done by hand, then the LLM models ChatGPT/Claude/Vibe were used for the Flipper Zero 
+development. All code is human reviewed.
 
 ## What it does
 
@@ -33,19 +35,15 @@ ufbt
 
 For an offline decoder check, pass a Flipper RAW capture to
 `./test/run_tests.sh /path/to/capture.sub`. The test prints the number of valid
-frames and exits with an error if it cannot decode any. The
-[869.85 MHz capture on the Flipper forum](https://forum.flipper.net/t/tele-radio-t20/5614/7)
-produced 92 valid frames.
+frames and exits with an error if it cannot decode any.
 
 ## Install / use
 
 Copy `t20_remote_tools.fap` to `/ext/apps/Sub-GHz/` on the SD card. Record to 
 capture a remote, then pick the remote ID and the button and press OK to 
-send. After release, frames already queued in the radio's DMA buffer still 
-finish, so transmission ends a few frames later.
+send.
 
-The stock firmware declines transmission at the 869 MHz frequency. Enable unsupported
-Sub-GHz frequencies on stock firmware or use custom firmware.
+Stock firmware declines transmission at 869.85 MHz, recording still works.
 
 ## License
 

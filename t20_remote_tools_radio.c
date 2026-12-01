@@ -66,6 +66,10 @@ static LevelDuration tx_yield(void* ctx) {
     return tx_upload[tx_size - 1];
 }
 
+bool tele_radio_remote_radio_tx_allowed(uint32_t freq_hz) {
+    return furi_hal_subghz_is_frequency_valid(freq_hz);
+}
+
 T20TxResult tele_radio_remote_radio_tx_stream(
     uint64_t key,
     uint32_t freq_hz,

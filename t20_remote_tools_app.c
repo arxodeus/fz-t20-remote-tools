@@ -121,6 +121,7 @@ typedef struct {
     char buttons_status[32];
     char band_column[1 + BUTTON_ROWS * (sizeof("\n869.85 MHz") - 1)];
     bool add_footer;
+    bool send_blocked;
     bool button_status;
     uint32_t button_status_tick;
     size_t hidden_remotes;
@@ -372,11 +373,15 @@ static void render_buttons(App* app) {
     }
 
     bool add_footer = selected == app->button_count;
-    if(add_footer != app->add_footer) {
+    bool send_blocked =
+        !add_footer && !tele_radio_remote_radio_tx_allowed(app->buttons[selected].freq_hz);
+    if(add_footer != app->add_footer || send_blocked != app->send_blocked) {
         dialog_ex_set_left_button_text(app->buttons_dialog, add_footer ? NULL : "Export");
-        dialog_ex_set_center_button_text(app->buttons_dialog, add_footer ? "Add" : "Send");
+        dialog_ex_set_center_button_text(
+            app->buttons_dialog, add_footer ? "Add" : (send_blocked ? "Unavailable" : "Send"));
         dialog_ex_set_right_button_text(app->buttons_dialog, add_footer ? NULL : "Delete");
         app->add_footer = add_footer;
+        app->send_blocked = send_blocked;
     }
 }
 
@@ -597,6 +602,14 @@ static void send_button(App* app, uint32_t row) {
     if(atomic_load(&app->cancel)) return;
     if(row >= app->button_count) return;
     T20KeyEntry* entry = &app->buttons[row];
+    if(!tele_radio_remote_radio_tx_allowed(entry->freq_hz)) {
+        snprintf(
+            app->dialog_text, sizeof(app->dialog_text),
+            "Stock firmware blocks TX at %s MHz.", freq_label(entry->freq_hz));
+        show_message(app, Result, "Send unavailable", app->dialog_text, "Done", NULL);
+        app->back_screen = Buttons;
+        return;
+    }
     uint64_t key = t20_make_key(app->cur_id, entry->button);
     if(!tele_radio_remote_storage_validate_key(key, entry->freq_hz)) {
         show_button_status(app, "Cannot read key file");

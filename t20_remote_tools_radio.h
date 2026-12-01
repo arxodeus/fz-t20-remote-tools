@@ -23,6 +23,9 @@ void tele_radio_remote_radio_rx_start(T20RxEdgeCallback cb, void* ctx, uint32_t 
 /* Stop edge capture. Safe to call when RX is not running. */
 void tele_radio_remote_radio_rx_stop(void);
 
+/* True when the firmware's policy allows TX at `freq_hz`. */
+bool tele_radio_remote_radio_tx_allowed(uint32_t freq_hz);
+
 typedef enum { T20TxComplete, T20TxBlocked, T20TxTimeout, T20TxCancelled } T20TxResult;
 
 /* Called with zero before TX starts, then from the radio ISR after each
