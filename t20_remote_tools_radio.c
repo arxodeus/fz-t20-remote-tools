@@ -1,5 +1,6 @@
 #include "t20_remote_tools_radio.h"
 
+#include <furi_hal_region.h>
 #include <furi_hal_subghz.h>
 #include <string.h>
 #include <subghz/devices/cc1101_configs.h>
@@ -67,7 +68,8 @@ static LevelDuration tx_yield(void* ctx) {
 }
 
 bool tele_radio_remote_radio_tx_allowed(uint32_t freq_hz) {
-    return furi_hal_subghz_is_frequency_valid(freq_hz);
+    return furi_hal_subghz_is_frequency_valid(freq_hz) &&
+           furi_hal_region_is_frequency_allowed(freq_hz);
 }
 
 T20TxResult tele_radio_remote_radio_tx_stream(
@@ -79,6 +81,11 @@ T20TxResult tele_radio_remote_radio_tx_stream(
     void* ctx,
     uint32_t* frames_out) {
     furi_check(should_continue && max_frames >= 1);
+    if(!tele_radio_remote_radio_tx_allowed(freq_hz)) {
+        if(frames_out) *frames_out = 0;
+        return T20TxBlocked;
+    }
+
     uint8_t cells[T20_FRAME_CELLS];
     t20_build_frame_cells(key, cells);
 
@@ -111,7 +118,7 @@ T20TxResult tele_radio_remote_radio_tx_stream(
         if(frames_out) *frames_out = 0;
         return T20TxCancelled;
     }
-    /* Fails when the region blocks TX. */
+    /* The HAL makes the final TX decision. */
     if(!furi_hal_subghz_start_async_tx(tx_yield, NULL)) {
         furi_hal_subghz_idle();
         if(frames_out) *frames_out = 0;
