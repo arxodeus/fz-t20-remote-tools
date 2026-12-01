@@ -37,7 +37,6 @@ capture a remote, then pick the remote ID and the button and press OK to
 send. After release, frames already queued in the radio's DMA buffer still 
 finish, so transmission ends a few frames later.
 
-Every saved remote and button is listed, sorted by ID.
 The stock firmware declines transmission at the 869 MHz frequency. Enable unsupported
 Sub-GHz frequencies on stock firmware or use custom firmware which removes the regional
 transmit lock entirely and exposes all supported frequencies.

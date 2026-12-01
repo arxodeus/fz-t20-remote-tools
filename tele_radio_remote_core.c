@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 
-void trr_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button) {
-    snprintf(buf, size, "TRR_%06X_B%02X.sub", (unsigned int)(id24 & 0xFFFFFFu), (unsigned int)button);
+void trr_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button, uint32_t freq_hz) {
+    snprintf(
+        buf, size, "TRR_%06X_B%02X_%lu.sub", (unsigned int)(id24 & 0xFFFFFFu),
+        (unsigned int)button, (unsigned long)(freq_hz / 1000000u));
 }
 
 /* Parse exactly `count` hex digits */
@@ -23,14 +25,23 @@ static bool read_hex_digits(const char* text, size_t count, uint32_t* value) {
     return true;
 }
 
-bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button) {
+bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button, uint32_t* freq_hz) {
     uint32_t id, btn;
-    if(!name || strlen(name) != 18 || strncmp(name, "TRR_", 4) != 0 ||
-       strncmp(name + 10, "_B", 2) != 0 || strcmp(name + 14, ".sub") != 0 ||
-       !read_hex_digits(name + 4, 6, &id) || !read_hex_digits(name + 12, 2, &btn))
+    if(!name || strlen(name) != 22 || strncmp(name, "TRR_", 4) != 0 ||
+       strncmp(name + 10, "_B", 2) != 0 || !read_hex_digits(name + 4, 6, &id) ||
+       !read_hex_digits(name + 12, 2, &btn))
+        return false;
+    const char* tail = name + 14;
+    uint32_t freq;
+    if(strcmp(tail, "_433.sub") == 0)
+        freq = TRR_FREQUENCY_433_HZ;
+    else if(strcmp(tail, "_869.sub") == 0)
+        freq = TRR_FREQUENCY_HZ;
+    else
         return false;
     if(id24) *id24 = id;
     if(button) *button = btn;
+    if(freq_hz) *freq_hz = freq;
     return true;
 }
 

@@ -51,9 +51,9 @@ size_t trr_build_frame_cells(uint64_t key, uint8_t* out_cells);
 /* Parse 122 cells. Returns true and the packed key if sync + 8N1 + CRC valid. */
 bool trr_parse_frame_cells(const uint8_t* cells, uint64_t* key_out);
 
-/* Saved-key filename format TRR_<ID6hex>_B<btn2hex>.sub */
-void trr_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button);
-bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button);
+/* Saved-key filename format TRR_<ID6hex>_B<btn2hex>_<MHz>.sub */
+void trr_make_key_filename(char* buf, size_t size, uint32_t id24, uint8_t button, uint32_t freq_hz);
+bool trr_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button, uint32_t* freq_hz);
 
 /* Manual entry of 6 hex digits as a 24-bit remote ID. */
 bool trr_parse_id_text(const char* text, uint32_t* id24);

@@ -119,22 +119,35 @@ int main(void) {
     /* key filename format round-trip */
     {
         char name[64];
-        uint32_t id = 0;
+        uint32_t id = 0, freq = 0;
         uint8_t btn = 0;
-        trr_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04);
-        CHECK(strcmp(name, "TRR_5A3C91_B04.sub") == 0);
-        CHECK(trr_parse_key_filename(name, &id, &btn));
-        CHECK(id == 0x5A3C91 && btn == 0x04);
-        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04.txt", &id, &btn));
-        CHECK(!trr_parse_key_filename("TRR_1_B04.sub", &id, &btn));
-        CHECK(!trr_parse_key_filename("TRR_000001_B4.sub", &id, &btn));
-        CHECK(!trr_parse_key_filename("TRR_-00001_B04.sub", &id, &btn));
-        CHECK(!trr_parse_key_filename("TRR_ 00001_B04.sub", &id, &btn));
-        CHECK(!trr_parse_key_filename("TRR_0x0001_B04.sub", &id, &btn));
-        CHECK(trr_parse_key_filename("TRR_abcdef_B0a.sub", &id, &btn));
-        CHECK(id == 0xabcdef && btn == 0x0a);
-        CHECK(!trr_parse_key_filename("foo.sub", &id, &btn));
-        CHECK(!trr_parse_key_filename(NULL, &id, &btn));
+        trr_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, TRR_FREQUENCY_HZ);
+        CHECK(strcmp(name, "TRR_5A3C91_B04_869.sub") == 0);
+        CHECK(trr_parse_key_filename(name, &id, &btn, &freq));
+        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == TRR_FREQUENCY_HZ);
+        trr_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, TRR_FREQUENCY_433_HZ);
+        CHECK(strcmp(name, "TRR_5A3C91_B04_433.sub") == 0);
+        CHECK(trr_parse_key_filename(name, &id, &btn, &freq));
+        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == TRR_FREQUENCY_433_HZ);
+        CHECK(trr_parse_key_filename("TRR_5A3C91_B04_433.sub", &id, &btn, NULL));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_x.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_433.txt", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_1000.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_0433.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_0869.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_900.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04.txt", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_1_B04.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_000001_B4.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_-00001_B04.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_ 00001_B04.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename("TRR_0x0001_B04.sub", &id, &btn, &freq));
+        CHECK(trr_parse_key_filename("TRR_abcdef_B0a_869.sub", &id, &btn, &freq));
+        CHECK(id == 0xabcdef && btn == 0x0a && freq == TRR_FREQUENCY_HZ);
+        CHECK(!trr_parse_key_filename("foo.sub", &id, &btn, &freq));
+        CHECK(!trr_parse_key_filename(NULL, &id, &btn, &freq));
     }
 
     /* manual-entry text parsing */

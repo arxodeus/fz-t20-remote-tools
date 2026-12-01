@@ -38,43 +38,81 @@ static bool copy_key(Storage* storage, const char* path, const char* to, FS_Open
     return ok;
 }
 
-static void key_path(uint64_t key, char* buf, size_t size) {
+static void key_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
     char name[32];
-    trr_make_key_filename(name, sizeof(name), trr_key_id(key), trr_key_button(key));
+    trr_make_key_filename(name, sizeof(name), trr_key_id(key), trr_key_button(key), freq_hz);
     snprintf(buf, size, "%s/%s", TRR_STORAGE_DIR, name);
 }
 
-void tele_radio_remote_storage_backup_path(uint64_t key, char* buf, size_t size) {
+void tele_radio_remote_storage_backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
     char path[96];
-    key_path(key, path, sizeof(path));
+    key_path(key, freq_hz, path, sizeof(path));
     snprintf(buf, size, "%s.bak", path);
 }
 
-bool tele_radio_remote_storage_remove_backup(uint64_t key) {
+bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
     char backup[112];
-    tele_radio_remote_storage_backup_path(key, backup, sizeof(backup));
+    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
     Storage* storage = furi_record_open(RECORD_STORAGE);
     bool gone = storage_simply_remove(storage, backup);
     furi_record_close(RECORD_STORAGE);
     return gone;
 }
 
-bool tele_radio_remote_storage_delete_key(uint64_t key) {
+bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz) {
     char path[96], backup[112];
-    key_path(key, path, sizeof(path));
-    tele_radio_remote_storage_backup_path(key, backup, sizeof(backup));
+    key_path(key, freq_hz, path, sizeof(path));
+    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
     Storage* storage = furi_record_open(RECORD_STORAGE);
     bool gone = storage_simply_remove(storage, path) && storage_simply_remove(storage, backup);
     furi_record_close(RECORD_STORAGE);
     return gone;
 }
 
-bool tele_radio_remote_storage_export_key(uint64_t key, char* out_path, size_t out_size) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
+static bool validate_key_file(
+    Storage* storage, const char* path, uint64_t expected_key, uint32_t expected_freq) {
+    FlipperFormat* fff = flipper_format_file_alloc(storage);
+    FuriString* field = furi_string_alloc();
     bool ok = false;
-    if(storage_simply_mkdir(storage, TRR_EXPORT_DIR)) {
-        char path[96], dst[112];
-        key_path(key, path, sizeof(path));
+    do {
+        if(!flipper_format_file_open_existing(fff, path))
+            break;
+        uint32_t bit = 0;
+        uint32_t freq;
+        uint8_t key_bytes[8] = {0};
+        uint32_t version;
+        if(!flipper_format_read_header(fff, field, &version) ||
+           !furi_string_equal(field, TRR_KEY_FILE_TYPE) || version != TRR_KEY_FILE_VERSION)
+            break;
+        if(!flipper_format_read_uint32(fff, "Frequency", &freq, 1) || freq != expected_freq)
+            break;
+        if(!flipper_format_rewind(fff) || !flipper_format_read_string(fff, "Protocol", field) ||
+           !furi_string_equal(field, TRR_PROTOCOL_NAME)) break;
+        if(!flipper_format_read_uint32(fff, "Bit", &bit, 1))
+            break;
+        if(bit != TRR_KEY_BITS)
+            break;
+        if(!flipper_format_read_hex(fff, "Key", key_bytes, sizeof(key_bytes)))
+            break;
+        uint64_t key = 0;
+        for(int i = 0; i < 8; i++)
+            key |= (uint64_t)key_bytes[i] << (56 - 8 * i);
+        if(key != expected_key) break;
+        ok = true;
+    } while(false);
+    furi_string_free(field);
+    flipper_format_file_close(fff);
+    flipper_format_free(fff);
+    return ok;
+}
+
+bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* out_path, size_t out_size) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    char path[96];
+    key_path(key, freq_hz, path, sizeof(path));
+    bool ok = false;
+    if(validate_key_file(storage, path, key, freq_hz) && storage_simply_mkdir(storage, TRR_EXPORT_DIR)) {
+        char dst[112];
         FuriString* stem = furi_string_alloc();
         FuriString* name = furi_string_alloc();
         path_extract_filename_no_ext(path, stem);
@@ -95,9 +133,9 @@ bool tele_radio_remote_storage_export_key(uint64_t key, char* out_path, size_t o
 
 TRRSaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace) {
     char path[96];
-    key_path(key, path, sizeof(path));
+    key_path(key, freq_hz, path, sizeof(path));
     char backup[112];
-    tele_radio_remote_storage_backup_path(key, backup, sizeof(backup));
+    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
 
     Storage* storage = furi_record_open(RECORD_STORAGE);
     if(replace && storage_file_exists(storage, backup)) {
@@ -156,74 +194,22 @@ TRRSaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
     return ok ? TRRSaveOk : TRRSaveFailed;
 }
 
-bool tele_radio_remote_storage_key_exists(uint64_t key) {
+bool tele_radio_remote_storage_key_exists(uint64_t key, uint32_t freq_hz) {
     char path[96];
-    key_path(key, path, sizeof(path));
+    key_path(key, freq_hz, path, sizeof(path));
     Storage* storage = furi_record_open(RECORD_STORAGE);
     bool exists = storage_file_exists(storage, path);
     furi_record_close(RECORD_STORAGE);
     return exists;
 }
 
-bool tele_radio_remote_storage_load_key(const char* name, uint64_t* key_out, uint32_t* freq_out) {
-    uint32_t id;
-    uint8_t button;
-    if(!key_out || !trr_parse_key_filename(name, &id, &button)) return false;
+bool tele_radio_remote_storage_validate_key(uint64_t key, uint32_t freq_hz) {
+    char path[96];
+    key_path(key, freq_hz, path, sizeof(path));
     Storage* storage = furi_record_open(RECORD_STORAGE);
-    char path[128];
-    snprintf(path, sizeof(path), "%s/%s", TRR_STORAGE_DIR, name);
-    FlipperFormat* fff = flipper_format_file_alloc(storage);
-    FuriString* field = furi_string_alloc();
-    bool ok = false;
-    do {
-        if(!flipper_format_file_open_existing(fff, path))
-            break;
-        uint32_t bit = 0;
-        uint32_t freq = TRR_FREQUENCY_HZ; /* default for key files without Frequency */
-        uint8_t key_bytes[8] = {0};
-        uint32_t version;
-        if(!flipper_format_read_header(fff, field, &version) ||
-           !furi_string_equal(field, TRR_KEY_FILE_TYPE) || version != TRR_KEY_FILE_VERSION)
-            break;
-        if(flipper_format_key_exist(fff, "Frequency") &&
-           (!flipper_format_read_uint32(fff, "Frequency", &freq, 1) ||
-            (freq != TRR_FREQUENCY_HZ && freq != TRR_FREQUENCY_433_HZ)))
-            break;
-        if(!flipper_format_rewind(fff) || !flipper_format_read_string(fff, "Protocol", field) ||
-           !furi_string_equal(field, TRR_PROTOCOL_NAME)) break;
-        if(!flipper_format_read_uint32(fff, "Bit", &bit, 1))
-            break;
-        if(bit != TRR_KEY_BITS)
-            break;
-        if(!flipper_format_read_hex(fff, "Key", key_bytes, sizeof(key_bytes)))
-            break;
-        uint64_t key = 0;
-        for(int i = 0; i < 8; i++)
-            key |= (uint64_t)key_bytes[i] << (56 - 8 * i);
-        if(key != trr_make_key(id, button)) break;
-        *key_out = key;
-        if(freq_out)
-            *freq_out = freq;
-        ok = true;
-    } while(false);
-    furi_string_free(field);
-    flipper_format_file_close(fff);
-    flipper_format_free(fff);
+    bool valid = validate_key_file(storage, path, key, freq_hz);
     furi_record_close(RECORD_STORAGE);
-    return ok;
-}
-
-/* qsort is disabled for FAPs. */
-static void sort_u32(uint32_t* values, size_t count) {
-    for(size_t i = 1; i < count; i++) {
-        uint32_t v = values[i];
-        size_t j = i;
-        while(j > 0 && values[j - 1] > v) {
-            values[j] = values[j - 1];
-            j--;
-        }
-        values[j] = v;
-    }
+    return valid;
 }
 
 static size_t collect_id_page(
@@ -239,7 +225,7 @@ static size_t collect_id_page(
         char name[64];
         while(storage_dir_read(dir, &fi, name, sizeof(name))) {
             uint32_t id;
-            if(file_info_is_dir(&fi) || !trr_parse_key_filename(name, &id, NULL) || id < first_id)
+            if(file_info_is_dir(&fi) || !trr_parse_key_filename(name, &id, NULL, NULL) || id < first_id)
                 continue;
 
             size_t pos = 0;
@@ -289,8 +275,22 @@ size_t tele_radio_remote_storage_list_ids(size_t limit, uint32_t** ids_out) {
     return total;
 }
 
-size_t tele_radio_remote_storage_list_buttons(uint32_t id24, uint32_t** btns_out) {
-    uint32_t* values = NULL;
+static void sort_entries(TRRKeyEntry* entries, size_t count) {
+    for(size_t i = 1; i < count; i++) {
+        TRRKeyEntry v = entries[i];
+        size_t j = i;
+        while(j > 0 &&
+              (entries[j - 1].button > v.button ||
+               (entries[j - 1].button == v.button && entries[j - 1].freq_hz > v.freq_hz))) {
+            entries[j] = entries[j - 1];
+            j--;
+        }
+        entries[j] = v;
+    }
+}
+
+size_t tele_radio_remote_storage_list_keys(uint32_t id24, TRRKeyEntry** entries_out) {
+    TRRKeyEntry* values = NULL;
     size_t count = 0;
     size_t capacity = 0;
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -299,25 +299,27 @@ size_t tele_radio_remote_storage_list_buttons(uint32_t id24, uint32_t** btns_out
         FileInfo fi;
         char name[64];
         while(storage_dir_read(dir, &fi, name, sizeof(name))) {
-            uint32_t id;
+            uint32_t id, freq;
             uint8_t btn;
-            if(file_info_is_dir(&fi) || !trr_parse_key_filename(name, &id, &btn)) continue;
+            if(file_info_is_dir(&fi) || !trr_parse_key_filename(name, &id, &btn, &freq)) continue;
             if(id != (id24 & 0xFFFFFFu)) continue;
             bool seen = false;
             for(size_t i = 0; i < count && !seen; i++)
-                seen = values[i] == btn;
+                seen = values[i].button == btn && values[i].freq_hz == freq;
             if(seen) continue;
             if(count == capacity) {
                 capacity = capacity ? capacity * 2 : 16;
                 values = realloc(values, capacity * sizeof(*values)); /* furi crashes on OOM */
             }
-            values[count++] = btn;
+            values[count].button = btn;
+            values[count].freq_hz = freq;
+            count++;
         }
         storage_dir_close(dir);
     }
     storage_file_free(dir);
     furi_record_close(RECORD_STORAGE);
-    if(count > 1) sort_u32(values, count);
-    *btns_out = values;
+    if(count > 1) sort_entries(values, count);
+    *entries_out = values;
     return count;
 }
