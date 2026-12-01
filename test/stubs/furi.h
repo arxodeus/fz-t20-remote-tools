@@ -1,4 +1,4 @@
-/* Minimal host stand-ins for the Furi API used by tele_radio_remote_radio.c. */
+/* Minimal host stand-ins for the Furi API used by t20_remote_tools_radio.c. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

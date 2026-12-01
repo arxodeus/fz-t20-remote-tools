@@ -1,38 +1,37 @@
 #pragma once
 
 /* Saving/loading keys as standard Flipper SubGhz Key Files
- * (Protocol: TeleRadioRemote, Bit: 32, Key: <8 hex bytes>) in the app's keys directory. */
+ * (Protocol: TeleRadioT20, Bit: 32, Key: <8 hex bytes>) in the app's keys directory. */
 
 #include <furi.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 
-#define TRR_APP_DATA_DIR       EXT_PATH("apps_data/tele_radio_remote")
-#define TRR_STORAGE_DIR        TRR_APP_DATA_DIR "/keys"
-#define TRR_PROTOCOL_NAME      "TeleRadioRemote"
-#define TRR_KEY_FILE_TYPE      "Flipper SubGhz Key File"
-#define TRR_KEY_FILE_VERSION   1
-#define TRR_KEY_FILE_EXTENSION ".sub"
+#define T20_STORAGE_DIR        APP_DATA_PATH("keys")
+#define T20_PROTOCOL_NAME      "TeleRadioT20"
+#define T20_KEY_FILE_TYPE      "Flipper SubGhz Key File"
+#define T20_KEY_FILE_VERSION   1
+#define T20_KEY_FILE_EXTENSION ".sub"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef enum {
-    TRRSaveOk,
-    TRRSaveFailed,
-    TRRSaveBackupExists,
-} TRRSaveResult;
+    T20SaveOk,
+    T20SaveFailed,
+    T20SaveBackupExists,
+} T20SaveResult;
 
 /* One saved key file of a remote. */
 typedef struct {
     uint8_t button;
     uint32_t freq_hz;
-} TRRKeyEntry;
+} T20KeyEntry;
 
-/* Save key under TRR_STORAGE_DIR. */
-TRRSaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace);
+/* Save key under T20_STORAGE_DIR. */
+T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace);
 
 /* Full path of the replacement backup for this key. */
 void tele_radio_remote_storage_backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size);
@@ -55,7 +54,7 @@ bool tele_radio_remote_storage_validate_key(uint64_t key, uint32_t freq_hz);
 /* Return the total number of distinct IDs, with up to limit IDs sorted in ids_out. */
 size_t tele_radio_remote_storage_list_ids(size_t limit, uint32_t** ids_out);
 /* Key files saved for one remote ID. */
-size_t tele_radio_remote_storage_list_keys(uint32_t id24, TRRKeyEntry** entries_out);
+size_t tele_radio_remote_storage_list_keys(uint32_t id24, T20KeyEntry** entries_out);
 
 #ifdef __cplusplus
 }

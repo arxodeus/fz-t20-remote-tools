@@ -1,11 +1,11 @@
-#include "tele_radio_remote_radio.h"
+#include "t20_remote_tools_radio.h"
 
 #include <furi_hal_subghz.h>
 #include <string.h>
 #include <subghz/devices/cc1101_configs.h>
 #include <toolbox/level_duration.h>
 
-#include "tele_radio_remote_core.h"
+#include "t20_remote_tools_core.h"
 
 static void tele_radio_remote_radio_load(uint32_t freq_hz) {
     furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_2fsk_dev12khz_async_regs);
@@ -19,7 +19,7 @@ void tele_radio_remote_radio_init(uint32_t freq_hz) {
 
 static bool rx_active = false;
 
-void tele_radio_remote_radio_rx_start(TRRRxEdgeCallback cb, void* ctx, uint32_t freq_hz) {
+void tele_radio_remote_radio_rx_start(T20RxEdgeCallback cb, void* ctx, uint32_t freq_hz) {
     tele_radio_remote_radio_load(freq_hz);
     furi_hal_subghz_flush_rx();
     furi_hal_subghz_rx();
@@ -37,17 +37,17 @@ void tele_radio_remote_radio_rx_stop(void) {
 }
 
 /* If progress stops for this long, the DMA is stuck. */
-#define TRR_TX_STALL_MS 1000u
+#define T20_TX_STALL_MS 1000u
 
 /* One frame as merged level runs. Shared with the ISR. */
-static LevelDuration tx_upload[TRR_FRAME_CELLS];
+static LevelDuration tx_upload[T20_FRAME_CELLS];
 static size_t tx_size = 0;
 static size_t tx_front = 0;
 static LevelDuration tx_joined; /* stop-bit run + next frame's idle run */
 static uint32_t tx_max_frames = 0;
 static volatile uint32_t tx_frames = 0;
 static volatile bool tx_done = false;
-static TRRTxContinueCallback tx_continue = NULL;
+static T20TxContinueCallback tx_continue = NULL;
 static void* tx_ctx = NULL;
 
 /* ISR context. */
@@ -66,31 +66,31 @@ static LevelDuration tx_yield(void* ctx) {
     return tx_upload[tx_size - 1];
 }
 
-TRRTxResult tele_radio_remote_radio_tx_stream(
+T20TxResult tele_radio_remote_radio_tx_stream(
     uint64_t key,
     uint32_t freq_hz,
     uint32_t max_frames,
-    TRRTxContinueCallback should_continue,
-    TRRTxProgressCallback progress,
+    T20TxContinueCallback should_continue,
+    T20TxProgressCallback progress,
     void* ctx,
     uint32_t* frames_out) {
     furi_check(should_continue && max_frames >= 1);
-    uint8_t cells[TRR_FRAME_CELLS];
-    trr_build_frame_cells(key, cells);
+    uint8_t cells[T20_FRAME_CELLS];
+    t20_build_frame_cells(key, cells);
 
     /* merge runs of equal level into one LevelDuration each */
     size_t n = 0;
     size_t i = 0;
-    while(i < TRR_FRAME_CELLS) {
+    while(i < T20_FRAME_CELLS) {
         size_t j = i;
-        while(j < TRR_FRAME_CELLS && cells[j] == cells[i])
+        while(j < T20_FRAME_CELLS && cells[j] == cells[i])
             j++;
-        tx_upload[n++] = level_duration_make(cells[i] != 0, (uint32_t)(j - i) * TRR_TE_US);
+        tx_upload[n++] = level_duration_make(cells[i] != 0, (uint32_t)(j - i) * T20_TE_US);
         i = j;
     }
     /* A frame starts with idle HIGH and ends with a stop bit, so
      * consecutive frames join into one HIGH run with no gap. */
-    furi_check(n >= 3 && cells[0] == 1 && cells[TRR_FRAME_CELLS - 1] == 1);
+    furi_check(n >= 3 && cells[0] == 1 && cells[T20_FRAME_CELLS - 1] == 1);
     tx_joined = level_duration_make(
         true,
         level_duration_get_duration(tx_upload[n - 1]) + level_duration_get_duration(tx_upload[0]));
@@ -105,15 +105,15 @@ TRRTxResult tele_radio_remote_radio_tx_stream(
     tele_radio_remote_radio_load(freq_hz);
     if(!should_continue(0, ctx)) {
         if(frames_out) *frames_out = 0;
-        return TRRTxCancelled;
+        return T20TxCancelled;
     }
     /* Fails when the region blocks TX. */
     if(!furi_hal_subghz_start_async_tx(tx_yield, NULL)) {
         furi_hal_subghz_idle();
         if(frames_out) *frames_out = 0;
-        return TRRTxBlocked;
+        return T20TxBlocked;
     }
-    TRRTxResult result = TRRTxComplete;
+    T20TxResult result = T20TxComplete;
     uint32_t seen = 0;
     uint32_t last_progress = furi_get_tick();
     while(!furi_hal_subghz_is_async_tx_complete()) {
@@ -123,8 +123,8 @@ TRRTxResult tele_radio_remote_radio_tx_stream(
             seen = frames;
             last_progress = furi_get_tick();
             if(progress) progress(frames, ctx);
-        } else if(furi_get_tick() - last_progress > furi_ms_to_ticks(TRR_TX_STALL_MS)) {
-            result = TRRTxTimeout;
+        } else if(furi_get_tick() - last_progress > furi_ms_to_ticks(T20_TX_STALL_MS)) {
+            result = T20TxTimeout;
             break;
         }
     }

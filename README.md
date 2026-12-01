@@ -1,4 +1,4 @@
-# Tele Radio T20
+# T20 Remote Tools
 
 Flipper Zero FAP to record, save and replay Tele Radio T20 fixed code remotes.
 This is only tested with the T20 869 MHz remote. The app also offers 433.92 MHz since it should be the same.
@@ -7,7 +7,7 @@ This is only tested with the T20 869 MHz remote. The app also offers 433.92 MHz 
 
 - **Record** at the selected band using the firmware's FM12K preset,
   decodes the frames (8N1 framing + CRC-16/KERMIT), shows the captured ID and
-  button, and saves the key to `/ext/apps_data/tele_radio_remote/keys/`.
+  button, and saves the key to `/ext/apps_data/t20_remote_tools/keys/`.
 - **Replay** from the button list. OK sends the highlighted button. A short press
   sends the configured number of frames, and holding OK keeps sending until you release.
 
@@ -31,7 +31,7 @@ ufbt
 
 ## Install / use
 
-Copy `tele_radio_remote.fap` to `/ext/apps/` on the SD card. Record to 
+Copy `t20_remote_tools.fap` to `/ext/apps/Sub-GHz/` on the SD card. Record to 
 capture a remote, then pick the remote ID and the button and press OK to 
 send. After release, frames already queued in the radio's DMA buffer still 
 finish, so transmission ends a few frames later.
