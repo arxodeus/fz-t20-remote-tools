@@ -16,14 +16,15 @@ static bool decode_raw_line(
     uint64_t expected_key,
     bool expect_key) {
     while(*cursor) {
-        while(isspace((unsigned char)*cursor)) cursor++;
+        while(isspace((unsigned char)*cursor))
+            cursor++;
         if(!*cursor) return true;
 
         char* end;
         errno = 0;
         long duration = strtol(cursor, &end, 10);
-        if(end == cursor || (*end && !isspace((unsigned char)*end)) || errno ||
-           duration == 0 || duration < -INT32_MAX || duration > INT32_MAX) {
+        if(end == cursor || (*end && !isspace((unsigned char)*end)) || errno || duration == 0 ||
+           duration < -INT32_MAX || duration > INT32_MAX) {
             return false;
         }
 
@@ -62,8 +63,10 @@ int main(int argc, char** argv) {
         char* end;
         errno = 0;
         expected_key = strtoull(argv[1], &end, 16);
-        if(end == argv[1] || *end || errno) error = "Invalid expected key";
-        else expect_key = true;
+        if(end == argv[1] || *end || errno)
+            error = "Invalid expected key";
+        else
+            expect_key = true;
     }
     if(!error && argc == 3) {
         char* end;
@@ -86,7 +89,11 @@ int main(int argc, char** argv) {
     while(!error && getline(&line, &capacity, stdin) >= 0) {
         if(strncmp(line, raw_prefix, sizeof(raw_prefix) - 1) == 0 &&
            !decode_raw_line(
-               line + sizeof(raw_prefix) - 1, &decoder, &frames, &key_mismatch, expected_key,
+               line + sizeof(raw_prefix) - 1,
+               &decoder,
+               &frames,
+               &key_mismatch,
+               expected_key,
                expect_key)) {
             error = "Invalid RAW_Data timing";
         }
@@ -104,7 +111,9 @@ int main(int argc, char** argv) {
     }
     if(expect_key) {
         printf(
-            "Valid T20 frames: %zu (ID %06X BTN %02X)\n", frames, t20_key_id(expected_key),
+            "Valid T20 frames: %zu (ID %06X BTN %02X)\n",
+            frames,
+            t20_key_id(expected_key),
             t20_key_button(expected_key));
     } else {
         printf("Valid T20 frames: %zu\n", frames);

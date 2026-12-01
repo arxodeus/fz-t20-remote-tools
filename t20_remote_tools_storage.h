@@ -35,7 +35,10 @@ T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
 
 /* SD card location of the replacement backup, split across display lines. */
 void tele_radio_remote_storage_format_backup_location(
-    uint64_t key, uint32_t freq_hz, char* buf, size_t size);
+    uint64_t key,
+    uint32_t freq_hz,
+    char* buf,
+    size_t size);
 
 bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats);
 /* Leave defaults in place for fields that cannot be read. */
@@ -48,7 +51,11 @@ bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz);
 
 /* Copy the key file to the app's exports directory under an unused name.
  * out_path then receives the full destination path. */
-bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* out_path, size_t out_size);
+bool tele_radio_remote_storage_export_key(
+    uint64_t key,
+    uint32_t freq_hz,
+    char* out_path,
+    size_t out_size);
 
 /* True if a key file for this ID+button+band already exists. */
 bool tele_radio_remote_storage_key_exists(uint64_t key, uint32_t freq_hz);

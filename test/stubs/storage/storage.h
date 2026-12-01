@@ -3,16 +3,26 @@
 #include <furi.h>
 
 #define APP_DATA_PATH(path) "/data/" path
-#define RECORD_STORAGE "storage"
+#define RECORD_STORAGE      "storage"
 
 typedef struct Storage Storage;
 typedef struct File File;
 typedef struct {
     bool directory;
 } FileInfo;
-typedef enum { FSAM_READ, FSAM_WRITE } FS_AccessMode;
-typedef enum { FSOM_OPEN_EXISTING, FSOM_CREATE_NEW, FSOM_CREATE_ALWAYS } FS_OpenMode;
-typedef enum { FSE_OK, FSE_INTERNAL } FS_Error;
+typedef enum {
+    FSAM_READ,
+    FSAM_WRITE
+} FS_AccessMode;
+typedef enum {
+    FSOM_OPEN_EXISTING,
+    FSOM_CREATE_NEW,
+    FSOM_CREATE_ALWAYS
+} FS_OpenMode;
+typedef enum {
+    FSE_OK,
+    FSE_INTERNAL
+} FS_Error;
 
 File* storage_file_alloc(Storage* storage);
 void storage_file_free(File* file);
@@ -31,5 +41,9 @@ bool storage_dir_read(File* file, FileInfo* info, char* name, size_t size);
 bool storage_dir_close(File* file);
 bool file_info_is_dir(const FileInfo* info);
 void storage_get_next_filename(
-    Storage* storage, const char* directory, const char* stem, const char* extension,
-    FuriString* name, uint8_t max_len);
+    Storage* storage,
+    const char* directory,
+    const char* stem,
+    const char* extension,
+    FuriString* name,
+    uint8_t max_len);

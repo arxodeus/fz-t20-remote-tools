@@ -4,12 +4,12 @@
 #include <string.h>
 
 static int failures = 0;
-#define CHECK(cond)                                              \
-    do {                                                         \
-        if(!(cond)) {                                            \
+#define CHECK(cond)                                                \
+    do {                                                           \
+        if(!(cond)) {                                              \
             printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-            failures++;                                          \
-        }                                                        \
+            failures++;                                            \
+        }                                                          \
     } while(0)
 
 static size_t bits_from_str(const char* s, uint8_t* out) {
@@ -183,7 +183,6 @@ int main(void) {
         CHECK(t20_parse_frame_cells(mc, &parsed) && parsed == mk);
     }
 
-    if(failures == 0)
-        printf("ALL TESTS PASSED\n");
+    if(failures == 0) printf("ALL TESTS PASSED\n");
     return failures ? 1 : 0;
 }

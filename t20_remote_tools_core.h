@@ -22,15 +22,15 @@
 
 #define T20_FREQUENCY_433_92_HZ 433920000u /* 433.92 MHz */
 #define T20_FREQUENCY_869_85_HZ 869850000u /* 869.85 MHz (default) */
-#define T20_TE_US        423u
-#define T20_FRAME_CELLS  122u
-#define T20_KEY_BITS     32u
-#define T20_FRAME_BYTES  11u
-#define T20_TX_REPEATS   1u /* default */
-#define T20_FRAME_US     (T20_FRAME_CELLS * T20_TE_US) /* 51606 us */
+#define T20_TE_US               423u
+#define T20_FRAME_CELLS         122u
+#define T20_KEY_BITS            32u
+#define T20_FRAME_BYTES         11u
+#define T20_TX_REPEATS          1u /* default */
+#define T20_FRAME_US            (T20_FRAME_CELLS * T20_TE_US) /* 51606 us */
 /* One press never transmits more than 581 frames. */
-#define T20_TX_MAX_SECONDS 30u
-#define T20_TX_MAX_FRAMES  ((T20_TX_MAX_SECONDS * 1000000u) / T20_FRAME_US)
+#define T20_TX_MAX_SECONDS      30u
+#define T20_TX_MAX_FRAMES       ((T20_TX_MAX_SECONDS * 1000000u) / T20_FRAME_US)
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,9 +69,9 @@ static inline uint32_t t20_cells_for_duration(uint32_t duration_us) {
 
 /* Streaming decoder over quantized cells (one call per 423 us cell). */
 typedef struct {
-    uint8_t buf[256];   /* recent cells */
-    size_t len;         /* cells in buf */
-    size_t run1;        /* consecutive HIGH cells at tail of buf */
+    uint8_t buf[256]; /* recent cells */
+    size_t len; /* cells in buf */
+    size_t run1; /* consecutive HIGH cells at tail of buf */
     size_t frame_start; /* cell index in buf where a candidate frame starts */
     bool pending;
     bool ready;
@@ -80,7 +80,7 @@ typedef struct {
 
 void t20_decoder_init(T20Decoder* d);
 void t20_decoder_feed_cell(T20Decoder* d, uint8_t level); /* 1=HIGH, 0=LOW */
-bool t20_decoder_poll(T20Decoder* d, uint64_t* key_out);   /* true once per valid frame */
+bool t20_decoder_poll(T20Decoder* d, uint64_t* key_out); /* true once per valid frame */
 
 #ifdef __cplusplus
 }

@@ -12,7 +12,7 @@
 #include "t20_remote_tools_radio.h"
 #include "t20_remote_tools_storage.h"
 
-#define RX_RING_SIZE 512
+#define RX_RING_SIZE     512
 /* How many before needing to go to next page. */
 #define MAX_MENU_REMOTES 200
 #define MORE_INDEX       UINT32_MAX
@@ -134,7 +134,7 @@ typedef struct {
     atomic_uint rx_head, rx_tail;
     uint8_t rx_ring[RX_RING_SIZE];
     atomic_bool busy, ok_down, was_tap, cancel;
-    atomic_uint send_count;   /* button pushes */
+    atomic_uint send_count; /* button pushes */
     atomic_uint frames_total; /* frames sent */
     atomic_uint press_tick, hold_ms, last_release_tick; /* timing (ticks) */
     bool tracking_press; /* GUI input only */
@@ -142,8 +142,9 @@ typedef struct {
     uint32_t shortcut_row;
 } App;
 
-_Static_assert(__atomic_always_lock_free(sizeof(atomic_uint), 0),
-               "RX ring indices must be lock-free in the ISR");
+_Static_assert(
+    __atomic_always_lock_free(sizeof(atomic_uint), 0),
+    "RX ring indices must be lock-free in the ISR");
 
 static bool post(App* app, Action action, uint32_t index) {
     Event event = {.action = action, .index = index};
@@ -163,11 +164,12 @@ static void home_cb(void* ctx, uint32_t index) {
 static void dialog_cb(DialogExResult result, void* ctx) {
     App* app = ctx;
     if(result == DialogExResultLeft) atomic_store(&app->cancel, true);
-    post(app,
-         result == DialogExResultCenter ? Accept :
-         result == DialogExResultRight  ? Delete :
-                                          Discard,
-         0);
+    post(
+        app,
+        result == DialogExResultCenter ? Accept :
+        result == DialogExResultRight  ? Delete :
+                                         Discard,
+        0);
 }
 
 static void hex_input_cb(void* ctx) {
@@ -359,10 +361,15 @@ static void render_buttons(App* app) {
                 text + used, sizeof(text) - used, "\n%c + Add button", i == selected ? '>' : ' ');
         else {
             used += snprintf(
-                text + used, sizeof(text) - used, "\n%c Button %02X", i == selected ? '>' : ' ',
+                text + used,
+                sizeof(text) - used,
+                "\n%c Button %02X",
+                i == selected ? '>' : ' ',
                 (unsigned int)app->buttons[i].button);
             band_used += snprintf(
-                bands + band_used, sizeof(bands) - band_used, "\n%s MHz",
+                bands + band_used,
+                sizeof(bands) - band_used,
+                "\n%s MHz",
                 freq_label(app->buttons[i].freq_hz));
         }
     }
@@ -373,8 +380,8 @@ static void render_buttons(App* app) {
     }
 
     bool add_footer = selected == app->button_count;
-    bool send_blocked =
-        !add_footer && !tele_radio_remote_radio_tx_allowed(app->buttons[selected].freq_hz);
+    bool send_blocked = !add_footer &&
+                        !tele_radio_remote_radio_tx_allowed(app->buttons[selected].freq_hz);
     if(add_footer != app->add_footer || send_blocked != app->send_blocked) {
         dialog_ex_set_left_button_text(app->buttons_dialog, add_footer ? NULL : "Export");
         dialog_ex_set_center_button_text(
@@ -437,8 +444,10 @@ static void export_button(App* app, uint32_t row) {
            t20_make_key(app->cur_id, entry->button), entry->freq_hz, path, sizeof(path))) {
         const char* name = strrchr(path, '/');
         snprintf(
-            app->dialog_text, sizeof(app->dialog_text),
-            "apps_data/\nt20_remote_tools/exports\n%.36s", name ? name + 1 : path);
+            app->dialog_text,
+            sizeof(app->dialog_text),
+            "apps_data/\nt20_remote_tools/exports\n%.36s",
+            name ? name + 1 : path);
         show_message(app, Result, "Exported", app->dialog_text, "Done", NULL);
     } else {
         show_message(app, Result, "Export failed", "Check the SD card.", "Done", NULL);
@@ -453,8 +462,11 @@ static void confirm_delete(App* app, uint32_t row) {
     app->pending_button = entry->button;
     app->pending_freq = entry->freq_hz;
     snprintf(
-        app->dialog_text, sizeof(app->dialog_text), "Button %02X\n%s MHz",
-        (unsigned int)entry->button, freq_label(entry->freq_hz));
+        app->dialog_text,
+        sizeof(app->dialog_text),
+        "Button %02X\n%s MHz",
+        (unsigned int)entry->button,
+        freq_label(entry->freq_hz));
     show_dialog(app, DeleteKey, "Delete key file", app->dialog_text, NULL, "Cancel", "Delete");
 }
 
@@ -522,7 +534,7 @@ static void save_manual_key(App* app, uint8_t button) {
         return;
     }
     if(tele_radio_remote_storage_save_key(app->pending_key, app->pending_freq, false) ==
-        T20SaveOk) {
+       T20SaveOk) {
         snprintf(
             app->dialog_text,
             sizeof(app->dialog_text),
@@ -572,8 +584,7 @@ static bool tx_should_continue(uint32_t frames, void* ctx) {
 /* The frame counter is shown only from the 3rd button push, or when OK has
  * been held for more than 1s. */
 static bool show_frame_counter(App* app) {
-    if(atomic_load(&app->send_count) >= 3)
-        return true;
+    if(atomic_load(&app->send_count) >= 3) return true;
     if(atomic_load(&app->ok_down) &&
        furi_get_tick() - atomic_load(&app->press_tick) > furi_ms_to_ticks(1000))
         return true;
@@ -604,8 +615,10 @@ static void send_button(App* app, uint32_t row) {
     T20KeyEntry* entry = &app->buttons[row];
     if(!tele_radio_remote_radio_tx_allowed(entry->freq_hz)) {
         snprintf(
-            app->dialog_text, sizeof(app->dialog_text),
-            "Stock firmware blocks TX at %s MHz.", freq_label(entry->freq_hz));
+            app->dialog_text,
+            sizeof(app->dialog_text),
+            "Stock firmware blocks TX at %s MHz.",
+            freq_label(entry->freq_hz));
         show_message(app, Result, "Send unavailable", app->dialog_text, "Done", NULL);
         app->back_screen = Buttons;
         return;
@@ -791,17 +804,16 @@ int32_t tele_radio_remote_app(void* context) {
                 }
                 if(app->screen == Buttons) {
                     size_t index = atomic_load(&app->button_index);
-                    if(index < app->button_count)
-                        app->button_selected = app->buttons[index];
+                    if(index < app->button_count) app->button_selected = app->buttons[index];
                     show_home(app);
-                } else if(app->screen == AddId || app->screen == AddButton ||
-                          app->screen == AddBand) {
+                } else if(app->screen == AddId || app->screen == AddButton || app->screen == AddBand) {
                     if(app->input_back == Buttons)
                         show_buttons(app);
                     else
                         show_home(app);
-                } else if(app->screen == DeleteKey ||
-                          (app->screen == Result && app->back_screen == Buttons)) {
+                } else if(
+                    app->screen == DeleteKey ||
+                    (app->screen == Result && app->back_screen == Buttons)) {
                     show_buttons(app);
                 } else {
                     show_home(app);
@@ -850,8 +862,11 @@ int32_t tele_radio_remote_app(void* context) {
             bool ok = tele_radio_remote_storage_delete_key(
                 t20_make_key(app->cur_id, button), app->pending_freq);
             snprintf(
-                app->dialog_text, sizeof(app->dialog_text), "Button %02X\n%s MHz",
-                (unsigned int)button, freq_label(app->pending_freq));
+                app->dialog_text,
+                sizeof(app->dialog_text),
+                "Button %02X\n%s MHz",
+                (unsigned int)button,
+                freq_label(app->pending_freq));
             show_message(
                 app,
                 Result,
@@ -866,8 +881,7 @@ int32_t tele_radio_remote_app(void* context) {
             if(tele_radio_remote_storage_remove_backup(app->pending_key, app->freq_hz)) {
                 save_capture(app, true);
             } else {
-                show_message(
-                    app, Result, "Delete failed", "Check the SD card.", "Done", NULL);
+                show_message(app, Result, "Delete failed", "Check the SD card.", "Done", NULL);
             }
         } else if(app->screen == Result && event.action == Accept) {
             if(app->back_screen == Buttons)
