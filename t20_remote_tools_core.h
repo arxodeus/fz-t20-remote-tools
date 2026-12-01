@@ -20,8 +20,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define T20_FREQUENCY_433_HZ 433920000u /* 433 MHz */
-#define T20_FREQUENCY_HZ     869850000u /* 869 MHz (default) */
+#define T20_FREQUENCY_433_92_HZ 433920000u /* 433.92 MHz */
+#define T20_FREQUENCY_869_85_HZ 869850000u /* 869.85 MHz (default) */
 #define T20_TE_US        423u
 #define T20_FRAME_CELLS  122u
 #define T20_KEY_BITS     32u

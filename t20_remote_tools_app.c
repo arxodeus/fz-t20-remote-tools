@@ -22,12 +22,12 @@
 
 /* The frequency bands in ascending order. */
 static const uint32_t band_options[] = {
-    T20_FREQUENCY_433_HZ,
-    T20_FREQUENCY_HZ,
+    T20_FREQUENCY_433_92_HZ,
+    T20_FREQUENCY_869_85_HZ,
 };
 static const char* const band_labels[] = {"433", "869"};
 #define BAND_COUNT   COUNT_OF(band_options)
-#define BAND_DEFAULT T20_FREQUENCY_HZ
+#define BAND_DEFAULT T20_FREQUENCY_869_85_HZ
 
 static size_t band_index(uint32_t freq_hz) {
     size_t def = 0;

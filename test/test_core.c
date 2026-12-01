@@ -121,14 +121,14 @@ int main(void) {
         char name[64];
         uint32_t id = 0, freq = 0;
         uint8_t btn = 0;
-        t20_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, T20_FREQUENCY_HZ);
+        t20_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, T20_FREQUENCY_869_85_HZ);
         CHECK(strcmp(name, "T20_5A3C91_B04_869.sub") == 0);
         CHECK(t20_parse_key_filename(name, &id, &btn, &freq));
-        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == T20_FREQUENCY_HZ);
-        t20_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, T20_FREQUENCY_433_HZ);
+        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == T20_FREQUENCY_869_85_HZ);
+        t20_make_key_filename(name, sizeof(name), 0x5A3C91, 0x04, T20_FREQUENCY_433_92_HZ);
         CHECK(strcmp(name, "T20_5A3C91_B04_433.sub") == 0);
         CHECK(t20_parse_key_filename(name, &id, &btn, &freq));
-        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == T20_FREQUENCY_433_HZ);
+        CHECK(id == 0x5A3C91 && btn == 0x04 && freq == T20_FREQUENCY_433_92_HZ);
         CHECK(!t20_parse_key_filename("T20_5A3C91_B04_915.sub", &id, &btn, &freq));
         CHECK(t20_parse_key_filename("T20_5A3C91_B04_433.sub", &id, &btn, NULL));
         CHECK(!t20_parse_key_filename("T20_5A3C91_B04.sub", &id, &btn, &freq));
@@ -146,7 +146,7 @@ int main(void) {
         CHECK(!t20_parse_key_filename("T20_ 00001_B04.sub", &id, &btn, &freq));
         CHECK(!t20_parse_key_filename("T20_0x0001_B04.sub", &id, &btn, &freq));
         CHECK(t20_parse_key_filename("T20_abcdef_B0a_869.sub", &id, &btn, &freq));
-        CHECK(id == 0xabcdef && btn == 0x0a && freq == T20_FREQUENCY_HZ);
+        CHECK(id == 0xabcdef && btn == 0x0a && freq == T20_FREQUENCY_869_85_HZ);
         CHECK(!t20_parse_key_filename("foo.sub", &id, &btn, &freq));
         CHECK(!t20_parse_key_filename(NULL, &id, &btn, &freq));
     }

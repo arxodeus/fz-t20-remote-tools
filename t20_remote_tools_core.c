@@ -34,9 +34,9 @@ bool t20_parse_key_filename(const char* name, uint32_t* id24, uint8_t* button, u
     const char* tail = name + 14;
     uint32_t freq;
     if(strcmp(tail, "_433.sub") == 0)
-        freq = T20_FREQUENCY_433_HZ;
+        freq = T20_FREQUENCY_433_92_HZ;
     else if(strcmp(tail, "_869.sub") == 0)
-        freq = T20_FREQUENCY_HZ;
+        freq = T20_FREQUENCY_869_85_HZ;
     else
         return false;
     if(id24) *id24 = id;

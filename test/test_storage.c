@@ -316,27 +316,27 @@ static void read_file(const char* path, char* contents, size_t size) {
 }
 
 static void test_settings(void) {
-    uint32_t band = T20_FREQUENCY_HZ;
+    uint32_t band = T20_FREQUENCY_869_85_HZ;
     uint32_t repeats = 1;
     tele_radio_remote_storage_load_settings(&band, &repeats);
-    assert(band == T20_FREQUENCY_HZ && repeats == 1);
-    assert(tele_radio_remote_storage_save_settings(T20_FREQUENCY_433_HZ, 10));
+    assert(band == T20_FREQUENCY_869_85_HZ && repeats == 1);
+    assert(tele_radio_remote_storage_save_settings(T20_FREQUENCY_433_92_HZ, 10));
     assert(access(APP_DIR "/settings.cfg", F_OK) == 0);
     tele_radio_remote_storage_load_settings(&band, &repeats);
-    assert(band == T20_FREQUENCY_433_HZ && repeats == 10);
+    assert(band == T20_FREQUENCY_433_92_HZ && repeats == 10);
 
     FILE* file = fopen(APP_DIR "/settings.cfg", "w");
     assert(file);
     assert(fputs("Filetype: Flipper T20 Remote Tools Settings\nVersion: 1\nRepeats: 5\n", file) >= 0);
     assert(fclose(file) == 0);
-    band = T20_FREQUENCY_HZ;
+    band = T20_FREQUENCY_869_85_HZ;
     tele_radio_remote_storage_load_settings(&band, &repeats);
-    assert(band == T20_FREQUENCY_HZ && repeats == 5);
+    assert(band == T20_FREQUENCY_869_85_HZ && repeats == 5);
 }
 
 static void test_keys_and_exports(void) {
     uint64_t key = t20_make_key(0x5A3C91, 0x01);
-    uint32_t band = T20_FREQUENCY_HZ;
+    uint32_t band = T20_FREQUENCY_869_85_HZ;
     const char* key_path = APP_DIR "/keys/" KEY_NAME;
     const char* backup = APP_DIR "/keys/" KEY_NAME ".bak";
     char original[512], contents[512], first[112], second[112], resolved[256];
