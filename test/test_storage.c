@@ -405,7 +405,7 @@ static void test_keys_and_exports(void) {
     assert(!tele_radio_remote_storage_export_key(key, band, first, sizeof(first)));
 }
 
-/* Test if tele_radio_t20_sample.sub is byte-identical to what the export 
+/* Test if tele_radio_t20_sample.sub is byte-identical to what the export
  * path produces for the same key. */
 static void test_export_matches_native_fixture(const char* repo_root) {
     uint64_t key = t20_make_key(0x5A3C91, 0x04);

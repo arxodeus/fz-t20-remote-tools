@@ -28,7 +28,7 @@ stock hardware-frequency and regional permission checks.
    exports a selected key through the app's real export path and requires
    the output to be byte-identical to that key, so the two sides cannot
    drift apart.
-6. Build with `./fbt FIRMWARE_APP_SET=unit_tests updater_package`. After
+5. Build with `./fbt FIRMWARE_APP_SET=unit_tests updater_package`. After
    installing the firmware and its SD card resources, run
    `unit_tests test_subghz` on a Flipper. In Sub-GHz, verify Read, Save,
    reopen, and Send at 869.85 MHz with FM12K where the regional profile
