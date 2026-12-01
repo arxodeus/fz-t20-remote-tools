@@ -4,7 +4,7 @@
  * Logic core for the Tele Radio T20 protocol.
  *
  * Wire format:
- *   - 869.85 MHz or 433.92 MHz 2-FSK, bit cell 423 us
+ *   - 433.92 or 869.85 MHz 2-FSK, bit cell 423 us
  *   - frame = 12 idle HIGH cells + 11 bytes, each byte framed 8N1
  *     (start 0, 8 data bits LSB-first, stop 1)  => 122 cells ~ 51.6 ms
  *   - bytes = FF FF | ID0 ID1 ID2 | 00 00 | BTN | 00 | CRC_HI CRC_LO
@@ -20,8 +20,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TRR_FREQUENCY_HZ     869850000u /* 869 MHz (default) */
 #define TRR_FREQUENCY_433_HZ 433920000u /* 433 MHz */
+#define TRR_FREQUENCY_HZ     869850000u /* 869 MHz (default) */
 #define TRR_TE_US        423u
 #define TRR_FRAME_CELLS  122u
 #define TRR_KEY_BITS     32u

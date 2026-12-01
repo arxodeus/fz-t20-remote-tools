@@ -1,14 +1,15 @@
 #pragma once
 
 /* Saving/loading keys as standard Flipper SubGhz Key Files
- * (Protocol: TeleRadioRemote, Bit: 32, Key: <8 hex bytes>) under /ext/subghz/TeleRadioRemote. */
+ * (Protocol: TeleRadioRemote, Bit: 32, Key: <8 hex bytes>) in the app's keys directory. */
 
 #include <furi.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 
-#define TRR_STORAGE_DIR        EXT_PATH("subghz/TeleRadioRemote")
+#define TRR_APP_DATA_DIR       EXT_PATH("apps_data/tele_radio_remote")
+#define TRR_STORAGE_DIR        TRR_APP_DATA_DIR "/keys"
 #define TRR_PROTOCOL_NAME      "TeleRadioRemote"
 #define TRR_KEY_FILE_TYPE      "Flipper SubGhz Key File"
 #define TRR_KEY_FILE_VERSION   1
@@ -41,7 +42,7 @@ bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz);
 /* Delete the key file for this ID+button+band. True if gone. */
 bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz);
 
-/* Copy the key file to /ext/export/ under an unused name.
+/* Copy the key file to the app's exports directory under an unused name.
  * out_path then receives the full destination path. */
 bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* out_path, size_t out_size);
 

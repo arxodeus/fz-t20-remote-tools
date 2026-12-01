@@ -129,6 +129,7 @@ int main(void) {
         CHECK(strcmp(name, "TRR_5A3C91_B04_433.sub") == 0);
         CHECK(trr_parse_key_filename(name, &id, &btn, &freq));
         CHECK(id == 0x5A3C91 && btn == 0x04 && freq == TRR_FREQUENCY_433_HZ);
+        CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_915.sub", &id, &btn, &freq));
         CHECK(trr_parse_key_filename("TRR_5A3C91_B04_433.sub", &id, &btn, NULL));
         CHECK(!trr_parse_key_filename("TRR_5A3C91_B04.sub", &id, &btn, &freq));
         CHECK(!trr_parse_key_filename("TRR_5A3C91_B04_.sub", &id, &btn, &freq));

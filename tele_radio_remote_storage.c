@@ -9,11 +9,11 @@
 #include "tele_radio_remote_core.h"
 #include "tele_radio_remote_radio.h"
 
-#define TRR_EXPORT_DIR EXT_PATH("export")
+#define TRR_EXPORT_DIR TRR_APP_DATA_DIR "/exports"
 
-static void tele_radio_remote_storage_ensure_dir(Storage* storage) {
-    storage_common_mkdir(storage, EXT_PATH("subghz"));
-    storage_common_mkdir(storage, TRR_STORAGE_DIR);
+static bool ensure_app_data_dir(Storage* storage) {
+    return storage_simply_mkdir(storage, EXT_PATH("apps_data")) &&
+           storage_simply_mkdir(storage, TRR_APP_DATA_DIR);
 }
 
 /* Create a recoverable backup before truncating a confirmed replacement.
@@ -111,7 +111,9 @@ bool tele_radio_remote_storage_export_key(uint64_t key, uint32_t freq_hz, char* 
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     bool ok = false;
-    if(validate_key_file(storage, path, key, freq_hz) && storage_simply_mkdir(storage, TRR_EXPORT_DIR)) {
+    if(validate_key_file(storage, path, key, freq_hz) &&
+       ensure_app_data_dir(storage) &&
+       storage_simply_mkdir(storage, TRR_EXPORT_DIR)) {
         char dst[112];
         FuriString* stem = furi_string_alloc();
         FuriString* name = furi_string_alloc();
@@ -142,7 +144,10 @@ TRRSaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
         furi_record_close(RECORD_STORAGE);
         return TRRSaveBackupExists;
     }
-    tele_radio_remote_storage_ensure_dir(storage);
+    if(!ensure_app_data_dir(storage) || !storage_simply_mkdir(storage, TRR_STORAGE_DIR)) {
+        furi_record_close(RECORD_STORAGE);
+        return TRRSaveFailed;
+    }
     FlipperFormat* fff = flipper_format_file_alloc(storage);
     bool opened = false;
     bool backup_created = false;

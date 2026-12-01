@@ -22,24 +22,37 @@
 #define BUTTON_STATUS_MS 2000u
 
 /* Settings saved in a FlipperFormat file under apps_data. */
-#define APP_DATA_DIR     EXT_PATH("apps_data/tele_radio_remote")
-#define SETTINGS_PATH    APP_DATA_DIR "/settings.cfg"
+#define SETTINGS_PATH    TRR_APP_DATA_DIR "/settings.cfg"
 #define SETTINGS_HEADER  "Flipper Tele Radio Remote Settings"
 #define SETTINGS_VERSION 1
 
 /* The frequency bands in ascending order. */
-static const uint32_t band_options[] = {TRR_FREQUENCY_433_HZ, TRR_FREQUENCY_HZ};
-static const char* const band_labels[2] = {"433", "869"};
+static const uint32_t band_options[] = {
+    TRR_FREQUENCY_433_HZ,
+    TRR_FREQUENCY_HZ,
+};
+static const char* const band_labels[] = {"433", "869"};
 #define BAND_COUNT   COUNT_OF(band_options)
 #define BAND_DEFAULT TRR_FREQUENCY_HZ
 
 static size_t band_index(uint32_t freq_hz) {
-    return freq_hz == TRR_FREQUENCY_433_HZ ? 0 : 1;
+    size_t def = 0;
+    for(size_t i = 0; i < BAND_COUNT; i++) {
+        if(band_options[i] == freq_hz) return i;
+        if(band_options[i] == BAND_DEFAULT) def = i;
+    }
+    return def;
+}
+
+static bool band_known(uint32_t freq_hz) {
+    for(size_t i = 0; i < BAND_COUNT; i++)
+        if(band_options[i] == freq_hz) return true;
+    return false;
 }
 
 static const char* freq_label(uint32_t freq_hz) {
-    if(freq_hz == TRR_FREQUENCY_433_HZ) return "433";
-    if(freq_hz == TRR_FREQUENCY_HZ) return "869";
+    for(size_t i = 0; i < BAND_COUNT; i++)
+        if(band_options[i] == freq_hz) return band_labels[i];
     return "???";
 }
 
@@ -112,7 +125,7 @@ typedef struct {
     size_t button_count;
     atomic_uint button_index;
     char buttons_status[32];
-    char band_column[1 + BUTTON_ROWS * (sizeof("\n869 MHz") - 1)];
+    char band_column[1 + BUTTON_ROWS * (sizeof("\n869.85 MHz") - 1)];
     bool add_footer;
     bool button_status;
     uint32_t button_status_tick;
@@ -423,7 +436,10 @@ static void export_button(App* app, uint32_t row) {
     char path[112];
     if(tele_radio_remote_storage_export_key(
            trr_make_key(app->cur_id, entry->button), entry->freq_hz, path, sizeof(path))) {
-        snprintf(app->dialog_text, sizeof(app->dialog_text), "Exported to\n%s", path);
+        const char* name = strrchr(path, '/');
+        snprintf(
+            app->dialog_text, sizeof(app->dialog_text),
+            "apps_data/\ntele_radio_remote/exports\n%.36s", name ? name + 1 : path);
         show_message(app, Result, "Exported", app->dialog_text, "Done", NULL);
     } else {
         show_message(app, Result, "Export failed", "Check the SD card.", "Done", NULL);
@@ -631,7 +647,7 @@ static void send_button(App* app, uint32_t row) {
 static bool app_save_settings(App* app) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     storage_common_mkdir(storage, EXT_PATH("apps_data"));
-    storage_common_mkdir(storage, APP_DATA_DIR);
+    storage_common_mkdir(storage, TRR_APP_DATA_DIR);
     FlipperFormat* fff = flipper_format_file_alloc(storage);
     bool saved = false;
     do {
@@ -661,8 +677,7 @@ static void app_load_settings(App* app) {
         furi_string_free(header);
         if(!ok) break;
         uint32_t band = 0;
-        if(flipper_format_read_uint32(fff, "Band", &band, 1) &&
-           (band == TRR_FREQUENCY_HZ || band == TRR_FREQUENCY_433_HZ))
+        if(flipper_format_read_uint32(fff, "Band", &band, 1) && band_known(band))
             app->freq_hz = band; /* accept only known bands, keep default 869 MHz */
         uint32_t repeats = 0;
         if(flipper_format_rewind(fff) && flipper_format_read_uint32(fff, "Repeats", &repeats, 1) &&
