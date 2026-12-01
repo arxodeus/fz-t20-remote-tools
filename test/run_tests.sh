@@ -1,6 +1,13 @@
 #!/bin/sh
 
 set -e
+if [ "$#" -gt 1 ]; then
+    echo "Usage: $0 [capture.sub]" >&2
+    exit 2
+fi
+if [ "$#" -eq 1 ]; then
+    exec 3< "$1"
+fi
 cd "$(dirname "$0")/.."
 
 # Only the FAP sources are scanned.
@@ -22,3 +29,7 @@ CFLAGS="-Wall -Wextra -Werror -std=c11"
 "${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_storage.c t20_remote_tools_storage.c \
     t20_remote_tools_core.c -o "$dir/storage"
 "$dir/storage" "$dir"
+if [ "$#" -eq 1 ]; then
+    "${CC:-cc}" $CFLAGS -I. test/test_capture.c t20_remote_tools_core.c -o "$dir/capture"
+    "$dir/capture" <&3
+fi

@@ -1,7 +1,9 @@
 # T20 Remote Tools
 
 Flipper Zero FAP to record, save and replay Tele Radio T20 fixed code remotes.
-This is only tested with the T20 869 MHz remote. The app also offers 433.92 MHz since it should be the same.
+This is only tested with the T20 869 MHz remote. The app also offers 433 MHz since it should be the same.
+The discovery and initial python implementation work was done by hand, then the LLM models 
+ChatGPT/Claude/Vibe were used for the Flipper Zero development. All code is human reviewed.
 
 ## What it does
 
@@ -28,6 +30,12 @@ ufbt
 ```
 
 `application.fam` must be at the repo root.
+
+For an offline decoder check, pass a Flipper RAW capture to
+`./test/run_tests.sh /path/to/capture.sub`. The test prints the number of valid
+frames and exits with an error if it cannot decode any. The
+[869.85 MHz capture on the Flipper forum](https://forum.flipper.net/t/tele-radio-t20/5614/7)
+produced 92 valid frames.
 
 ## Install / use
 

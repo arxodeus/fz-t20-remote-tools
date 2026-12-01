@@ -19,6 +19,13 @@ static uint64_t t20_make_key(uint32_t id24, uint8_t button) {
     return ((uint64_t)(id24 & 0xFFFFFFu) << 8) | button;
 }
 
+/* Round a received run to cells and bound long bursts of silence. */
+static inline uint32_t t20_cells_for_duration(uint32_t duration_us) {
+    if(duration_us >= 32u * T20_TE_US) return 32;
+    uint32_t cells = (duration_us + T20_TE_US / 2) / T20_TE_US;
+    return cells ? cells : 1;
+}
+
 static bool t20_parse_frame_cells(const uint8_t* cells, uint64_t* key_out) {
     for(size_t i = 0; i < 12; i++)
         if(cells[i] != 1)
@@ -137,11 +144,7 @@ void subghz_protocol_decoder_tele_radio_t20_reset(void* context) {
 void subghz_protocol_decoder_tele_radio_t20_feed(void* context, bool level, uint32_t duration) {
     furi_assert(context);
     SubGhzProtocolDecoderTeleRadioT20* instance = context;
-    uint32_t cells = (duration + T20_TE_US / 2) / T20_TE_US;
-    if(cells == 0)
-        cells = 1;
-    if(cells > 32)
-        cells = 32;
+    uint32_t cells = t20_cells_for_duration(duration);
     for(uint32_t i = 0; i < cells; i++)
         t20_decoder_feed_cell(&instance->core, level ? 1 : 0);
     uint64_t key;

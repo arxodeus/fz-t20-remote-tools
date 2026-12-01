@@ -60,6 +60,13 @@ bool t20_parse_id_text(const char* text, uint32_t* id24);
 /* Manual entry of 2 hex digits as a button byte. */
 bool t20_parse_button_text(const char* text, uint8_t* button);
 
+/* Round a received run to cells and bound long bursts of silence. */
+static inline uint32_t t20_cells_for_duration(uint32_t duration_us) {
+    if(duration_us >= 32u * T20_TE_US) return 32;
+    uint32_t cells = (duration_us + T20_TE_US / 2) / T20_TE_US;
+    return cells ? cells : 1;
+}
+
 /* Streaming decoder over quantized cells (one call per 423 us cell). */
 typedef struct {
     uint8_t buf[256];   /* recent cells */

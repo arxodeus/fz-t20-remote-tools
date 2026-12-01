@@ -456,9 +456,7 @@ static void confirm_delete(App* app, uint32_t row) {
 /* ISR context, only push quantized cells into the ring buffer */
 static void rx_edge_cb(bool level, uint32_t duration_us, void* ctx) {
     App* app = ctx;
-    uint32_t cells = (duration_us + T20_TE_US / 2) / T20_TE_US;
-    if(cells == 0) cells = 1;
-    if(cells > 32) cells = 32;
+    uint32_t cells = t20_cells_for_duration(duration_us);
     for(uint32_t i = 0; i < cells; i++) {
         size_t next = (app->rx_head + 1) % RX_RING_SIZE;
         if(next != app->rx_tail) {
