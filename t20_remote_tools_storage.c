@@ -10,6 +10,42 @@
 #include "t20_remote_tools_radio.h"
 
 #define T20_EXPORT_DIR APP_DATA_PATH("exports")
+#define SETTINGS_PATH APP_DATA_PATH("settings.cfg")
+#define SETTINGS_HEADER "Flipper T20 Remote Tools Settings"
+#define SETTINGS_VERSION 1
+
+bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    FlipperFormat* fff = flipper_format_file_alloc(storage);
+    bool saved = flipper_format_file_open_always(fff, SETTINGS_PATH) &&
+                 flipper_format_write_header_cstr(fff, SETTINGS_HEADER, SETTINGS_VERSION) &&
+                 flipper_format_write_uint32(fff, "Band", &band, 1) &&
+                 flipper_format_write_uint32(fff, "Repeats", &repeats, 1);
+    saved = flipper_format_file_close(fff) && saved;
+    flipper_format_free(fff);
+    furi_record_close(RECORD_STORAGE);
+    return saved;
+}
+
+void tele_radio_remote_storage_load_settings(uint32_t* band, uint32_t* repeats) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    FlipperFormat* fff = flipper_format_file_alloc(storage);
+    FuriString* header = furi_string_alloc();
+    uint32_t version = 0;
+    if(flipper_format_file_open_existing(fff, SETTINGS_PATH) &&
+       flipper_format_read_header(fff, header, &version) && version == SETTINGS_VERSION &&
+       furi_string_equal(header, SETTINGS_HEADER)) {
+        uint32_t value;
+        if(flipper_format_read_uint32(fff, "Band", &value, 1)) *band = value;
+        if(flipper_format_rewind(fff) && flipper_format_read_uint32(fff, "Repeats", &value, 1)) {
+            *repeats = value;
+        }
+    }
+    furi_string_free(header);
+    flipper_format_file_close(fff);
+    flipper_format_free(fff);
+    furi_record_close(RECORD_STORAGE);
+}
 
 /* Create a recoverable backup before truncating a confirmed replacement.
  * Never replace a backup left by an interrupted write. */
@@ -39,15 +75,22 @@ static void key_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
     snprintf(buf, size, "%s/%s", T20_STORAGE_DIR, name);
 }
 
-void tele_radio_remote_storage_backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
+static void backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     snprintf(buf, size, "%s.bak", path);
 }
 
+void tele_radio_remote_storage_format_backup_location(
+    uint64_t key, uint32_t freq_hz, char* buf, size_t size) {
+    char name[32];
+    t20_make_key_filename(name, sizeof(name), t20_key_id(key), t20_key_button(key), freq_hz);
+    snprintf(buf, size, "apps_data/\nt20_remote_tools/keys/\n%s.bak", name);
+}
+
 bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
     char backup[112];
-    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
+    backup_path(key, freq_hz, backup, sizeof(backup));
     Storage* storage = furi_record_open(RECORD_STORAGE);
     bool gone = storage_simply_remove(storage, backup);
     furi_record_close(RECORD_STORAGE);
@@ -57,7 +100,7 @@ bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
 bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz) {
     char path[96], backup[112];
     key_path(key, freq_hz, path, sizeof(path));
-    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
+    backup_path(key, freq_hz, backup, sizeof(backup));
     Storage* storage = furi_record_open(RECORD_STORAGE);
     bool gone = storage_simply_remove(storage, path) && storage_simply_remove(storage, backup);
     furi_record_close(RECORD_STORAGE);
@@ -131,7 +174,7 @@ T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     char backup[112];
-    tele_radio_remote_storage_backup_path(key, freq_hz, backup, sizeof(backup));
+    backup_path(key, freq_hz, backup, sizeof(backup));
 
     Storage* storage = furi_record_open(RECORD_STORAGE);
     if(replace && storage_file_exists(storage, backup)) {

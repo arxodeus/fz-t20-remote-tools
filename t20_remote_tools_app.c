@@ -1,5 +1,4 @@
 #include <furi.h>
-#include <flipper_format.h>
 #include <gui/modules/dialog_ex.h>
 #include <gui/modules/submenu.h>
 #include <gui/modules/text_input.h>
@@ -7,7 +6,7 @@
 #include <gui/view_holder.h>
 #include <gui/view_stack.h>
 #include <stdatomic.h>
-#include <storage/storage.h>
+#include <string.h>
 
 #include "t20_remote_tools_core.h"
 #include "t20_remote_tools_radio.h"
@@ -20,11 +19,6 @@
 #define ADD_REMOTE_INDEX (UINT32_MAX - 1u)
 #define BUTTON_ROWS      3u
 #define BUTTON_STATUS_MS 2000u
-
-/* Settings saved in a FlipperFormat file under apps_data. */
-#define SETTINGS_PATH    APP_DATA_PATH("settings.cfg")
-#define SETTINGS_HEADER  "Flipper T20 Remote Tools Settings"
-#define SETTINGS_VERSION 1
 
 /* The frequency bands in ascending order. */
 static const uint32_t band_options[] = {
@@ -485,17 +479,8 @@ static void format_capture(App* app) {
 
 /* Show where the blocking backup is. */
 static void show_backup(App* app) {
-    char path[64];
-    tele_radio_remote_storage_backup_path(app->pending_key, app->freq_hz, path, sizeof(path));
-    const char* name = strrchr(path, '/');
-    name = name ? name + 1 : path;
-    snprintf(
-        app->dialog_text,
-        sizeof(app->dialog_text),
-        "%.*s\n%s",
-        (int)(name - path),
-        path,
-        name);
+    tele_radio_remote_storage_format_backup_location(
+        app->pending_key, app->freq_hz, app->dialog_text, sizeof(app->dialog_text));
     show_dialog(app, Backup, "Old backup in the way", app->dialog_text, NULL, "Keep", "Delete");
 }
 
@@ -645,46 +630,15 @@ static void send_button(App* app, uint32_t row) {
 }
 
 static bool app_save_settings(App* app) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
-    FlipperFormat* fff = flipper_format_file_alloc(storage);
-    bool saved = false;
-    do {
-        if(!flipper_format_file_open_always(fff, SETTINGS_PATH)) break;
-        uint32_t version = SETTINGS_VERSION;
-        uint32_t band = app->freq_hz;
-        uint32_t repeats = app->tx_repeats;
-        if(!flipper_format_write_header_cstr(fff, SETTINGS_HEADER, version)) break;
-        saved = flipper_format_write_uint32(fff, "Band", &band, 1) &&
-                flipper_format_write_uint32(fff, "Repeats", &repeats, 1);
-    } while(false);
-    saved = flipper_format_file_close(fff) && saved;
-    flipper_format_free(fff);
-    furi_record_close(RECORD_STORAGE);
-    return saved;
+    return tele_radio_remote_storage_save_settings(app->freq_hz, app->tx_repeats);
 }
 
 static void app_load_settings(App* app) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
-    FlipperFormat* fff = flipper_format_file_alloc(storage);
-    do {
-        if(!flipper_format_file_open_existing(fff, SETTINGS_PATH)) break;
-        FuriString* header = furi_string_alloc();
-        uint32_t version = 0;
-        bool ok = flipper_format_read_header(fff, header, &version) &&
-                  version == SETTINGS_VERSION && furi_string_equal(header, SETTINGS_HEADER);
-        furi_string_free(header);
-        if(!ok) break;
-        uint32_t band = 0;
-        if(flipper_format_read_uint32(fff, "Band", &band, 1) && band_known(band))
-            app->freq_hz = band; /* accept only known bands, keep default 869 MHz */
-        uint32_t repeats = 0;
-        if(flipper_format_rewind(fff) && flipper_format_read_uint32(fff, "Repeats", &repeats, 1) &&
-           repeats >= 1 && repeats <= 100)
-            app->tx_repeats = repeat_options[repeat_index(repeats)];
-    } while(false);
-    flipper_format_file_close(fff);
-    flipper_format_free(fff);
-    furi_record_close(RECORD_STORAGE);
+    uint32_t band = app->freq_hz;
+    uint32_t repeats = app->tx_repeats;
+    tele_radio_remote_storage_load_settings(&band, &repeats);
+    if(band_known(band)) app->freq_hz = band;
+    if(repeats >= 1 && repeats <= 100) app->tx_repeats = repeat_options[repeat_index(repeats)];
 }
 
 /* Settings are saved when leaving the Settings screen. */

@@ -8,10 +8,7 @@
 
 #define TAG "SubGhzProtocolTeleRadioT20"
 
-/* Self-contained codec so this file drops into lib/subghz/protocols/
- * without the FAP core header.
- *
- * Wire format: 433.92 or 869.85 MHz 2-FSK, bit cell 423 us.
+/* 433.92 or 869.85 MHz 2-FSK, bit cell 423 us.
  * Frame = 12 idle HIGH cells + 11 bytes, each byte framed 8N1
  * (start 0, 8 data bits LSB-first, stop 1)  => 122 cells ~ 51.6 ms
  * Bytes = FF FF | ID0 ID1 ID2 | 00 00 | BTN | 00 | CRC_HI CRC_LO

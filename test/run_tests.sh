@@ -19,3 +19,6 @@ CFLAGS="-Wall -Wextra -Werror -std=c11"
 "${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_radio.c t20_remote_tools_radio.c \
     t20_remote_tools_core.c -o "$dir/radio"
 "$dir/radio"
+"${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_storage.c t20_remote_tools_storage.c \
+    t20_remote_tools_core.c -o "$dir/storage"
+"$dir/storage" "$dir"

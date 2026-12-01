@@ -33,8 +33,13 @@ typedef struct {
 /* Save key under T20_STORAGE_DIR. */
 T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace);
 
-/* Full path of the replacement backup for this key. */
-void tele_radio_remote_storage_backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size);
+/* SD card location of the replacement backup, split across display lines. */
+void tele_radio_remote_storage_format_backup_location(
+    uint64_t key, uint32_t freq_hz, char* buf, size_t size);
+
+bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats);
+/* Leave defaults in place for fields that cannot be read. */
+void tele_radio_remote_storage_load_settings(uint32_t* band, uint32_t* repeats);
 /* Delete that backup. True if it is gone afterwards. */
 bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz);
 
