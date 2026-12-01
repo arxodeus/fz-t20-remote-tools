@@ -1,0 +1,44 @@
+diff --git a/applications/debug/unit_tests/tests/subghz/subghz_test.c b/applications/debug/unit_tests/tests/subghz/subghz_test.c
+index 2e25b67..3de3be4 100644
+--- a/applications/debug/unit_tests/tests/subghz/subghz_test.c
++++ b/applications/debug/unit_tests/tests/subghz/subghz_test.c
+@@ -735,6 +735,30 @@ MU_TEST(subghz_decoder_elplast_test) {
+         "Test decoder " SUBGHZ_PROTOCOL_ELPLAST_NAME " error\r\n");
+ }
+ 
++MU_TEST(subghz_decoder_tele_radio_t20_test) {
++    mu_assert(
++        subghz_decoder_test(
++            EXT_PATH("unit_tests/subghz/tele_radio_t20_raw.sub"),
++            SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME),
++        "Test decoder " SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME " error\r\n");
++}
++
++MU_TEST(subghz_load_tele_radio_t20_test) {
++    SubGhzProtocolDecoderBase* decoder = subghz_receiver_search_decoder_base_by_name(
++        receiver_handler, SUBGHZ_PROTOCOL_TELE_RADIO_T20_NAME);
++    mu_assert(decoder, "TeleRadioT20 decoder missing\r\n");
++
++    Storage* storage = furi_record_open(RECORD_STORAGE);
++    FlipperFormat* file = flipper_format_file_alloc(storage);
++    bool loaded = flipper_format_file_open_existing(
++                      file, EXT_PATH("unit_tests/subghz/tele_radio_t20_sample.sub")) &&
++                  subghz_protocol_decoder_base_deserialize(decoder, file) ==
++                      SubGhzProtocolStatusOk;
++    flipper_format_free(file);
++    furi_record_close(RECORD_STORAGE);
++    mu_assert(loaded, "TeleRadioT20 saved key failed to load\r\n");
++}
++
+ //test encoders
+ MU_TEST(subghz_encoder_princeton_test) {
+     mu_assert(
+@@ -1007,6 +1031,8 @@ MU_TEST_SUITE(subghz) {
+     MU_RUN_TEST(subghz_decoder_legrand_test);
+     MU_RUN_TEST(subghz_decoder_marantec24_test);
+     MU_RUN_TEST(subghz_decoder_elplast_test);
++    MU_RUN_TEST(subghz_decoder_tele_radio_t20_test);
++    MU_RUN_TEST(subghz_load_tele_radio_t20_test);
+ 
+     MU_RUN_TEST(subghz_encoder_princeton_test);
+     MU_RUN_TEST(subghz_encoder_came_test);

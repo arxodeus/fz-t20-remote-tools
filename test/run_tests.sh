@@ -7,8 +7,15 @@ if [ "$#" -gt 1 ]; then
 fi
 if [ "$#" -eq 1 ]; then
     exec 3< "$1"
+    capture_given=1
+else
+    capture_given=0
 fi
 cd "$(dirname "$0")/.."
+# Without an argument, decode the bundled synthetic fixture.
+if [ "$capture_given" -eq 0 ]; then
+    exec 3< test/fixtures/sample_raw.sub
+fi
 
 # Only the FAP sources are scanned.
 banned='qsort|strtok_r|strtok|system|popen|exec|fork'
@@ -29,7 +36,5 @@ CFLAGS="-Wall -Wextra -Werror -std=c11"
 "${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_storage.c t20_remote_tools_storage.c \
     t20_remote_tools_core.c -o "$dir/storage"
 "$dir/storage" "$dir"
-if [ "$#" -eq 1 ]; then
-    "${CC:-cc}" $CFLAGS -I. test/test_capture.c t20_remote_tools_core.c -o "$dir/capture"
-    "$dir/capture" <&3
-fi
+"${CC:-cc}" $CFLAGS -I. test/test_capture.c t20_remote_tools_core.c -o "$dir/capture"
+"$dir/capture" <&3

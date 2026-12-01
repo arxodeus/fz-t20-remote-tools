@@ -33,7 +33,9 @@ ufbt
 
 `application.fam` must be at the repo root.
 
-For an offline decoder check, pass a Flipper RAW capture to
+The test suite also decodes a bundled synthetic RAW fixture
+(`test/fixtures/sample_raw.sub`, jittered frame timings, identifying data
+replaced). To check another capture, pass it explicitly:
 `./test/run_tests.sh /path/to/capture.sub`. The test prints the number of valid
 frames and exits with an error if it cannot decode any.
 
