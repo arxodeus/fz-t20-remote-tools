@@ -11,11 +11,11 @@ index 27297f2..77ff254 100644
  
  const SubGhzProtocolRegistry subghz_protocol_registry = {
 diff --git a/lib/subghz/protocols/protocol_items.h b/lib/subghz/protocols/protocol_items.h
-index ab7fd14..1336d6e 100644
+index ab7fd14..2517592 100644
 --- a/lib/subghz/protocols/protocol_items.h
 +++ b/lib/subghz/protocols/protocol_items.h
 @@ -55,3 +55,4 @@
  #include "feron.h"
  #include "roger.h"
  #include "elplast.h"
-+#include "tele_radio_t20_decoder.h"
++#include "tele_radio_t20.h"

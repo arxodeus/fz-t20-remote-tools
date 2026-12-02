@@ -144,7 +144,7 @@ int main(void) {
     uint32_t taps[] = {1, 2, 10, 100};
     for(size_t t = 0; t < 4; t++) {
         Press p = {.stop_after = taps[t]};
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, T20_TX_MAX_FRAMES, cont, progress, &p, &sent);
         CHECK(r == T20TxComplete);
         CHECK(sent == taps[t]);
@@ -155,7 +155,7 @@ int main(void) {
     /* a stuck hold stops at the safety limit */
     {
         Press p = {.stop_after = UINT32_MAX};
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_433_92_HZ, T20_TX_MAX_FRAMES, cont, progress, &p, &sent);
         CHECK(r == T20TxComplete);
         CHECK(sent == T20_TX_MAX_FRAMES);
@@ -168,7 +168,7 @@ int main(void) {
     {
         Press p = {.cancel_before_tx = true};
         uint32_t starts = hal_tx_starts;
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
         CHECK(r == T20TxCancelled && sent == 0 && hal_tx_starts == starts);
     }
@@ -176,32 +176,32 @@ int main(void) {
     /* cancel at the first boundary still sends one whole frame */
     {
         Press p = {.stop_after = 0};
-        tele_radio_remote_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
+        t20_remote_tools_radio_tx_stream(key, T20_FREQUENCY_869_85_HZ, 5, cont, NULL, &p, &sent);
         CHECK(sent == 1 && output_is_frames(key, 1));
     }
 
     /* check hardware validity and regional permission independently */
     {
-        CHECK(tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_433_92_HZ));
-        CHECK(tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
+        CHECK(t20_remote_tools_radio_tx_allowed(T20_FREQUENCY_433_92_HZ));
+        CHECK(t20_remote_tools_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
         uint32_t starts = hal_tx_starts;
         uint32_t changes = hal_frequency_changes;
         Press p = {.stop_after = 10};
 
         hal_region_allowed = false;
         CHECK(furi_hal_subghz_is_frequency_valid(T20_FREQUENCY_869_85_HZ));
-        CHECK(!tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
+        CHECK(!t20_remote_tools_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
         sent = 99;
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts && hal_frequency_changes == changes);
         hal_region_allowed = true;
 
         hal_freq_valid = false;
-        CHECK(!tele_radio_remote_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
+        CHECK(!t20_remote_tools_radio_tx_allowed(T20_FREQUENCY_869_85_HZ));
         sent = 99;
-        r = tele_radio_remote_radio_tx_stream(
+        r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts && hal_frequency_changes == changes);
@@ -213,7 +213,7 @@ int main(void) {
         hal_tx_allowed = false;
         uint32_t starts = hal_tx_starts;
         Press p = {.stop_after = 10};
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, 10, cont, NULL, &p, &sent);
         CHECK(r == T20TxBlocked && sent == 0 && p.calls == 0 && !hal_in_tx);
         CHECK(hal_tx_starts == starts + 1);
@@ -225,7 +225,7 @@ int main(void) {
         hal_stall = true;
         Press p = {.stop_after = UINT32_MAX};
         uint32_t start = hal_tick;
-        T20TxResult r = tele_radio_remote_radio_tx_stream(
+        T20TxResult r = t20_remote_tools_radio_tx_stream(
             key, T20_FREQUENCY_869_85_HZ, T20_TX_MAX_FRAMES, cont, NULL, &p, &sent);
         CHECK(r == T20TxTimeout && !hal_in_tx);
         CHECK(hal_tick - start < 2000);

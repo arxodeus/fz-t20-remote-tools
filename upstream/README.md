@@ -1,26 +1,27 @@
 # Upstreaming the Tele Radio T20 protocol
 
-This adds the T20 decoder and encoder to the stock Sub-GHz Read,
-Saved, and Send screens. Uses stock FM12K. Transmission stays behind the
-stock hardware-frequency and regional permission checks.
+This adds the Tele Radio T20 fixed code protocol to the stock Sub-GHz Read,
+Saved, and Send screens. It uses the stock FM12K preset. The encoder follows
+the other static encoders: `Repeat` counts whole frames (default 10), and Send
+stops when the button is released. Transmission stays behind the stock
+hardware-frequency and regional permission checks. No changes to the Sub-GHz
+app are needed.
 
-## Prepare the patch
+## Prepare the branch
 
 1. Start from official flipperzero-firmware dev. The patches were generated
    against dev commit be4fb60ebd1a37e6c7217093f7038694196e1723.
-2. Copy tele_radio_t20_decoder.c, tele_radio_t20_decoder.h,
-   tele_radio_t20_encoder.c, and tele_radio_t20_encoder.h to
-   lib/subghz/protocols/. The firmware build already includes protocol C files
-   from that directory.
-3. Apply protocol_items.patch to register the protocol (decoder plus
-   encoder, with the Send flag). Apply subghz_tx_completion.patch to return
-   the radio to idle on the first app tick after T20 output completes.
-   Apply subghz_tests.patch to add the RAW decode, saved-key load, encoder
-   round-trip, and output limit tests.
-   The RAW test asserts all three decoded frames from the synthetic data,
-   the load test asserts the protocol name, 869.85 MHz,
-   the FM12K preset, and the key value of the saved file. The encoder
-   round-trip passes timings directly to the decoder in memory.
+2. Copy tele_radio_t20.c and tele_radio_t20.h to lib/subghz/protocols/.
+   The firmware build already includes protocol C files from that directory.
+3. Apply protocol_items.patch to register the protocol. Apply
+   subghz_tests.patch to add the RAW decode, saved-key load, encoder
+   round-trip, and repeat tests.
+   The RAW test asserts all three decoded frames from the synthetic data.
+   The load test asserts the protocol name, 869.85 MHz, the FM12K preset,
+   and the key value of the saved file. The encoder round-trip decodes the
+   default 10 frames back to the saved key. The repeat test checks that
+   `Repeat` gives that many whole frames, that stop cancels output, and that
+   zero repeats give no output.
 4. Copy test/fixtures/sample_raw.sub from the app repository to
    applications/debug/unit_tests/resources/unit_tests/subghz/tele_radio_t20_raw.sub
    in the firmware checkout. Copy upstream/fixtures/tele_radio_t20_sample.sub

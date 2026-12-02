@@ -36,6 +36,9 @@ CFLAGS="-Wall -Wextra -Werror -std=c11"
 "${CC:-cc}" $CFLAGS -I. -Itest/stubs test/test_storage.c t20_remote_tools_storage.c \
     t20_remote_tools_core.c -o "$dir/storage"
 "$dir/storage" "$dir" "$PWD"
+"${CC:-cc}" $CFLAGS -Iupstream -Itest/upstream_stubs/protocols test/test_upstream.c \
+    upstream/tele_radio_t20.c -o "$dir/upstream"
+"$dir/upstream" test/fixtures/sample_raw.sub
 "${CC:-cc}" $CFLAGS -I. test/test_capture.c t20_remote_tools_core.c -o "$dir/capture"
 if [ "$capture_given" -eq 0 ]; then
     "$dir/capture" 000000005A3C9104 3 <&3

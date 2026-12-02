@@ -333,11 +333,11 @@ static size_t read_file(const char* path, char* contents, size_t size) {
 static void test_settings(void) {
     uint32_t band = T20_FREQUENCY_869_85_HZ;
     uint32_t repeats = 1;
-    tele_radio_remote_storage_load_settings(&band, &repeats);
+    t20_remote_tools_storage_load_settings(&band, &repeats);
     assert(band == T20_FREQUENCY_869_85_HZ && repeats == 1);
-    assert(tele_radio_remote_storage_save_settings(T20_FREQUENCY_433_92_HZ, 10));
+    assert(t20_remote_tools_storage_save_settings(T20_FREQUENCY_433_92_HZ, 10));
     assert(access(APP_DIR "/settings.cfg", F_OK) == 0);
-    tele_radio_remote_storage_load_settings(&band, &repeats);
+    t20_remote_tools_storage_load_settings(&band, &repeats);
     assert(band == T20_FREQUENCY_433_92_HZ && repeats == 10);
 
     FILE* file = fopen(APP_DIR "/settings.cfg", "w");
@@ -346,7 +346,7 @@ static void test_settings(void) {
         fputs("Filetype: Flipper T20 Remote Tools Settings\nVersion: 1\nRepeats: 5\n", file) >= 0);
     assert(fclose(file) == 0);
     band = T20_FREQUENCY_869_85_HZ;
-    tele_radio_remote_storage_load_settings(&band, &repeats);
+    t20_remote_tools_storage_load_settings(&band, &repeats);
     assert(band == T20_FREQUENCY_869_85_HZ && repeats == 5);
 }
 
@@ -356,42 +356,42 @@ static void test_keys_and_exports(void) {
     const char* key_path = APP_DIR "/keys/" KEY_NAME;
     const char* backup = APP_DIR "/keys/" KEY_NAME ".bak";
     char original[512], contents[512], first[112], second[112], resolved[256];
-    assert(tele_radio_remote_storage_save_key(key, band, false) == T20SaveOk);
-    assert(tele_radio_remote_storage_validate_key(key, band));
+    assert(t20_remote_tools_storage_save_key(key, band, false) == T20SaveOk);
+    assert(t20_remote_tools_storage_validate_key(key, band));
     read_file(key_path, original, sizeof(original));
     assert(strstr(original, "Preset: FuriHalSubGhzPreset2FSKDev12KAsync\n"));
 
     uint32_t* ids;
-    assert(tele_radio_remote_storage_list_ids(4, &ids) == 1 && ids[0] == 0x5A3C91);
+    assert(t20_remote_tools_storage_list_ids(4, &ids) == 1 && ids[0] == 0x5A3C91);
     free(ids);
     T20KeyEntry* entries;
-    assert(tele_radio_remote_storage_list_keys(0x5A3C91, &entries) == 1);
+    assert(t20_remote_tools_storage_list_keys(0x5A3C91, &entries) == 1);
     assert(entries[0].button == 1 && entries[0].freq_hz == band);
     free(entries);
 
-    tele_radio_remote_storage_format_backup_location(key, band, contents, sizeof(contents));
+    t20_remote_tools_storage_format_backup_location(key, band, contents, sizeof(contents));
     assert(strcmp(contents, "apps_data/\nt20_remote_tools/keys/\n" KEY_NAME ".bak") == 0);
 
     FILE* backup_file = fopen(backup, "wb");
     assert(backup_file);
     assert(fputs(original, backup_file) >= 0);
     assert(fclose(backup_file) == 0);
-    assert(tele_radio_remote_storage_save_key(key, band, true) == T20SaveBackupExists);
-    assert(tele_radio_remote_storage_remove_backup(key, band));
+    assert(t20_remote_tools_storage_save_key(key, band, true) == T20SaveBackupExists);
+    assert(t20_remote_tools_storage_remove_backup(key, band));
 
     fail_next_format_write = true;
-    assert(tele_radio_remote_storage_save_key(key, band, true) == T20SaveFailed);
+    assert(t20_remote_tools_storage_save_key(key, band, true) == T20SaveFailed);
     assert(!fail_next_format_write);
     read_file(key_path, contents, sizeof(contents));
     assert(strcmp(contents, original) == 0);
     assert(access(backup, F_OK) != 0);
 
     fail_next_sync = true;
-    assert(!tele_radio_remote_storage_export_key(key, band, first, sizeof(first)));
+    assert(!t20_remote_tools_storage_export_key(key, band, first, sizeof(first)));
     assert(!fail_next_sync);
     assert(access(APP_DIR "/exports/" KEY_NAME, F_OK) != 0);
-    assert(tele_radio_remote_storage_export_key(key, band, first, sizeof(first)));
-    assert(tele_radio_remote_storage_export_key(key, band, second, sizeof(second)));
+    assert(t20_remote_tools_storage_export_key(key, band, first, sizeof(first)));
+    assert(t20_remote_tools_storage_export_key(key, band, second, sizeof(second)));
     assert(strcmp(first, "/data/exports/" KEY_NAME) == 0 && strcmp(first, second) != 0);
     resolve(first, resolved, sizeof(resolved));
     read_file(resolved, contents, sizeof(contents));
@@ -400,9 +400,9 @@ static void test_keys_and_exports(void) {
     read_file(resolved, contents, sizeof(contents));
     assert(strcmp(contents, original) == 0);
 
-    assert(tele_radio_remote_storage_delete_key(key, band));
-    assert(!tele_radio_remote_storage_key_exists(key, band));
-    assert(!tele_radio_remote_storage_export_key(key, band, first, sizeof(first)));
+    assert(t20_remote_tools_storage_delete_key(key, band));
+    assert(!t20_remote_tools_storage_key_exists(key, band));
+    assert(!t20_remote_tools_storage_export_key(key, band, first, sizeof(first)));
 }
 
 /* Test if tele_radio_t20_sample.sub is byte-identical to what the export
@@ -411,8 +411,8 @@ static void test_export_matches_native_fixture(const char* repo_root) {
     uint64_t key = t20_make_key(0x5A3C91, 0x04);
     uint32_t band = T20_FREQUENCY_869_85_HZ;
     char out[112], resolved[256], exported[512], fixture[512], fixture_path[512];
-    assert(tele_radio_remote_storage_save_key(key, band, false) == T20SaveOk);
-    assert(tele_radio_remote_storage_export_key(key, band, out, sizeof(out)));
+    assert(t20_remote_tools_storage_save_key(key, band, false) == T20SaveOk);
+    assert(t20_remote_tools_storage_export_key(key, band, out, sizeof(out)));
     resolve(out, resolved, sizeof(resolved));
     size_t exported_length = read_file(resolved, exported, sizeof(exported));
     snprintf(
@@ -423,7 +423,7 @@ static void test_export_matches_native_fixture(const char* repo_root) {
     size_t fixture_length = read_file(fixture_path, fixture, sizeof(fixture));
     assert(exported_length == fixture_length);
     assert(memcmp(exported, fixture, exported_length) == 0);
-    assert(tele_radio_remote_storage_delete_key(key, band));
+    assert(t20_remote_tools_storage_delete_key(key, band));
 }
 
 int main(int argc, char** argv) {
