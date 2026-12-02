@@ -40,6 +40,23 @@ index b2ca44e..ec9fa54 100644
  /**
   * Set sleep mode CC1101
   * 
+diff --git a/applications/main/subghz/scenes/subghz_scene_receiver_info.c b/applications/main/subghz/scenes/subghz_scene_receiver_info.c
+index 4ab1e7a..00fbcca 100644
+--- a/applications/main/subghz/scenes/subghz_scene_receiver_info.c
++++ b/applications/main/subghz/scenes/subghz_scene_receiver_info.c
+@@ -124,7 +124,11 @@ bool subghz_scene_receiver_info_on_event(void* context, SceneManagerEvent event)
+         }
+         switch(subghz->state_notifications) {
+         case SubGhzNotificationStateTx:
+-            notification_message(subghz->notifications, &sequence_blink_magenta_10);
++            if(subghz_txrx_tx_stop_if_complete(subghz->txrx)) {
++                subghz->state_notifications = SubGhzNotificationStateIDLE;
++            } else {
++                notification_message(subghz->notifications, &sequence_blink_magenta_10);
++            }
+             break;
+         case SubGhzNotificationStateRx:
+             notification_message(subghz->notifications, &sequence_blink_cyan_10);
 diff --git a/applications/main/subghz/scenes/subghz_scene_rpc.c b/applications/main/subghz/scenes/subghz_scene_rpc.c
 index 040a151..8ba2abb 100644
 --- a/applications/main/subghz/scenes/subghz_scene_rpc.c
