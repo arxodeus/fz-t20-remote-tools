@@ -9,8 +9,8 @@ hardware-frequency and regional permission checks.
 The radio stays in TX after the last level of a waveform until something stops
 it. With 2-FSK the carrier stays on. Stock Send asks for 200 frames, about 10 s,
 so holding Send longer, or a send from the app, which is never stopped, would
-leave a bare carrier on. subghz_tx_completion.patch makes the Transmitter and
-RPC scenes stop TX once the waveform has been sent.
+leave a bare carrier on. subghz_tx_completion.patch makes the Saved, Receive
+and RPC Send paths stop TX once the waveform has been sent.
 
 ## Prepare the branch
 
@@ -43,5 +43,6 @@ RPC scenes stop TX once the waveform has been sent.
    `setting_user` frequency list if 869.85 MHz is missing from the menu.
 6. With an SDR or a second receiver, hold Send past the end of the 200
    frames and check that the carrier drops within about 100 ms of the last
-   frame. Do the same for a send from the app. Release before the end and
-   check that the carrier drops at once.
+   frame. Do the same for Send on a freshly received signal and for a send
+   from the app. Release before the end and check that the carrier drops at
+   once.
