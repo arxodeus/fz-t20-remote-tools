@@ -8,27 +8,27 @@
 
 #include "t20_remote_tools_core.h"
 
-static void tele_radio_remote_radio_load(uint32_t freq_hz) {
+static void t20_remote_tools_radio_load(uint32_t freq_hz) {
     furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_2fsk_dev12khz_async_regs);
     furi_hal_subghz_set_frequency_and_path(freq_hz);
 }
 
-void tele_radio_remote_radio_init(uint32_t freq_hz) {
+void t20_remote_tools_radio_init(uint32_t freq_hz) {
     furi_hal_subghz_reset();
-    tele_radio_remote_radio_load(freq_hz);
+    t20_remote_tools_radio_load(freq_hz);
 }
 
 static bool rx_active = false;
 
-void tele_radio_remote_radio_rx_start(T20RxEdgeCallback cb, void* ctx, uint32_t freq_hz) {
-    tele_radio_remote_radio_load(freq_hz);
+void t20_remote_tools_radio_rx_start(T20RxEdgeCallback cb, void* ctx, uint32_t freq_hz) {
+    t20_remote_tools_radio_load(freq_hz);
     furi_hal_subghz_flush_rx();
     furi_hal_subghz_rx();
     furi_hal_subghz_start_async_rx(cb, ctx);
     rx_active = true;
 }
 
-void tele_radio_remote_radio_rx_stop(void) {
+void t20_remote_tools_radio_rx_stop(void) {
     /* Only stop when we actually started it. */
     if(rx_active) {
         furi_hal_subghz_stop_async_rx();
@@ -67,12 +67,12 @@ static LevelDuration tx_yield(void* ctx) {
     return tx_upload[tx_size - 1];
 }
 
-bool tele_radio_remote_radio_tx_allowed(uint32_t freq_hz) {
+bool t20_remote_tools_radio_tx_allowed(uint32_t freq_hz) {
     return furi_hal_subghz_is_frequency_valid(freq_hz) &&
            furi_hal_region_is_frequency_allowed(freq_hz);
 }
 
-T20TxResult tele_radio_remote_radio_tx_stream(
+T20TxResult t20_remote_tools_radio_tx_stream(
     uint64_t key,
     uint32_t freq_hz,
     uint32_t max_frames,
@@ -81,7 +81,7 @@ T20TxResult tele_radio_remote_radio_tx_stream(
     void* ctx,
     uint32_t* frames_out) {
     furi_check(should_continue && max_frames >= 1);
-    if(!tele_radio_remote_radio_tx_allowed(freq_hz)) {
+    if(!t20_remote_tools_radio_tx_allowed(freq_hz)) {
         if(frames_out) *frames_out = 0;
         return T20TxBlocked;
     }
@@ -113,7 +113,7 @@ T20TxResult tele_radio_remote_radio_tx_stream(
     tx_continue = should_continue;
     tx_ctx = ctx;
 
-    tele_radio_remote_radio_load(freq_hz);
+    t20_remote_tools_radio_load(freq_hz);
     if(!should_continue(0, ctx)) {
         if(frames_out) *frames_out = 0;
         return T20TxCancelled;
@@ -145,7 +145,7 @@ T20TxResult tele_radio_remote_radio_tx_stream(
     return result;
 }
 
-void tele_radio_remote_radio_deinit(void) {
+void t20_remote_tools_radio_deinit(void) {
     furi_hal_subghz_idle();
     furi_hal_subghz_sleep();
 }

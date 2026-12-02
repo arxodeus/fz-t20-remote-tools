@@ -222,7 +222,7 @@ static void show_home(App* app) {
     submenu_add_item(app->menu, "Settings", 1, home_cb, app);
     submenu_add_item(app->menu, "Add remote", ADD_REMOTE_INDEX, home_cb, app);
     uint32_t* ids = NULL;
-    size_t count = tele_radio_remote_storage_list_ids(MAX_MENU_REMOTES, &ids);
+    size_t count = t20_remote_tools_storage_list_ids(MAX_MENU_REMOTES, &ids);
     char label[32];
     for(size_t i = 0; i < count && i < MAX_MENU_REMOTES; i++) {
         snprintf(label, sizeof(label), "Remote %06lX", (unsigned long)ids[i]);
@@ -381,7 +381,7 @@ static void render_buttons(App* app) {
 
     bool add_footer = selected == app->button_count;
     bool send_blocked = !add_footer &&
-                        !tele_radio_remote_radio_tx_allowed(app->buttons[selected].freq_hz);
+                        !t20_remote_tools_radio_tx_allowed(app->buttons[selected].freq_hz);
     if(add_footer != app->add_footer || send_blocked != app->send_blocked) {
         dialog_ex_set_left_button_text(app->buttons_dialog, add_footer ? NULL : "Export");
         dialog_ex_set_center_button_text(
@@ -401,7 +401,7 @@ static void set_buttons_status(App* app, const char* text) {
 static void show_buttons(App* app) {
     detach(app);
     free(app->buttons);
-    app->button_count = tele_radio_remote_storage_list_keys(app->cur_id, &app->buttons);
+    app->button_count = t20_remote_tools_storage_list_keys(app->cur_id, &app->buttons);
     if(app->button_count == 0) {
         show_home(app);
         return;
@@ -440,7 +440,7 @@ static void export_button(App* app, uint32_t row) {
     T20KeyEntry* entry = &app->buttons[row];
     app->button_selected = *entry;
     char path[112];
-    if(tele_radio_remote_storage_export_key(
+    if(t20_remote_tools_storage_export_key(
            t20_make_key(app->cur_id, entry->button), entry->freq_hz, path, sizeof(path))) {
         const char* name = strrchr(path, '/');
         snprintf(
@@ -494,14 +494,14 @@ static void format_capture(App* app) {
 
 /* Show where the blocking backup is. */
 static void show_backup(App* app) {
-    tele_radio_remote_storage_format_backup_location(
+    t20_remote_tools_storage_format_backup_location(
         app->pending_key, app->freq_hz, app->dialog_text, sizeof(app->dialog_text));
     show_dialog(app, Backup, "Old backup in the way", app->dialog_text, NULL, "Keep", "Delete");
 }
 
 static void save_capture(App* app, bool replace) {
     T20SaveResult result =
-        tele_radio_remote_storage_save_key(app->pending_key, app->freq_hz, replace);
+        t20_remote_tools_storage_save_key(app->pending_key, app->freq_hz, replace);
     if(result == T20SaveBackupExists) {
         show_backup(app);
         return;
@@ -522,7 +522,7 @@ static void save_manual_key(App* app, uint8_t button) {
     app->cur_id = app->pending_id;
     app->button_selected = (T20KeyEntry){.button = button, .freq_hz = app->pending_freq};
     app->back_screen = Buttons;
-    if(tele_radio_remote_storage_key_exists(app->pending_key, app->pending_freq)) {
+    if(t20_remote_tools_storage_key_exists(app->pending_key, app->pending_freq)) {
         snprintf(
             app->dialog_text,
             sizeof(app->dialog_text),
@@ -533,7 +533,7 @@ static void save_manual_key(App* app, uint8_t button) {
         show_message(app, Result, "Already saved", app->dialog_text, "Done", NULL);
         return;
     }
-    if(tele_radio_remote_storage_save_key(app->pending_key, app->pending_freq, false) ==
+    if(t20_remote_tools_storage_save_key(app->pending_key, app->pending_freq, false) ==
        T20SaveOk) {
         snprintf(
             app->dialog_text,
@@ -554,8 +554,8 @@ static void drain_rx(App* app) {
         app->rx_tail = (app->rx_tail + 1) % RX_RING_SIZE;
         t20_decoder_feed_cell(&app->decoder, cell);
         if(t20_decoder_poll(&app->decoder, &app->pending_key)) {
-            tele_radio_remote_radio_rx_stop();
-            bool exists = tele_radio_remote_storage_key_exists(app->pending_key, app->freq_hz);
+            t20_remote_tools_radio_rx_stop();
+            bool exists = t20_remote_tools_storage_key_exists(app->pending_key, app->freq_hz);
             /* Finish pending input before saving. */
             view_holder_set_view(app->holder, NULL);
             if(atomic_load(&app->cancel)) {
@@ -613,7 +613,7 @@ static void send_button(App* app, uint32_t row) {
     if(atomic_load(&app->cancel)) return;
     if(row >= app->button_count) return;
     T20KeyEntry* entry = &app->buttons[row];
-    if(!tele_radio_remote_radio_tx_allowed(entry->freq_hz)) {
+    if(!t20_remote_tools_radio_tx_allowed(entry->freq_hz)) {
         snprintf(
             app->dialog_text,
             sizeof(app->dialog_text),
@@ -624,12 +624,12 @@ static void send_button(App* app, uint32_t row) {
         return;
     }
     uint64_t key = t20_make_key(app->cur_id, entry->button);
-    if(!tele_radio_remote_storage_validate_key(key, entry->freq_hz)) {
+    if(!t20_remote_tools_storage_validate_key(key, entry->freq_hz)) {
         show_button_status(app, "Cannot read key file");
         return;
     }
     uint32_t sent = 0;
-    T20TxResult result = tele_radio_remote_radio_tx_stream(
+    T20TxResult result = t20_remote_tools_radio_tx_stream(
         key, entry->freq_hz, T20_TX_MAX_FRAMES, tx_should_continue, tx_progress, app, &sent);
     if(result == T20TxCancelled) return;
     char status[32];
@@ -654,13 +654,13 @@ static void send_button(App* app, uint32_t row) {
 }
 
 static bool app_save_settings(App* app) {
-    return tele_radio_remote_storage_save_settings(app->freq_hz, app->tx_repeats);
+    return t20_remote_tools_storage_save_settings(app->freq_hz, app->tx_repeats);
 }
 
 static void app_load_settings(App* app) {
     uint32_t band = app->freq_hz;
     uint32_t repeats = app->tx_repeats;
-    tele_radio_remote_storage_load_settings(&band, &repeats);
+    t20_remote_tools_storage_load_settings(&band, &repeats);
     if(band_known(band)) app->freq_hz = band;
     if(repeats >= 1 && repeats <= 100) app->tx_repeats = repeat_options[repeat_index(repeats)];
 }
@@ -715,7 +715,7 @@ static void select_home_item(App* app, uint32_t index) {
         show_message(app, Recording, "Listening", app->dialog_text, NULL, "Cancel");
         t20_decoder_init(&app->decoder);
         app->rx_head = app->rx_tail = 0;
-        tele_radio_remote_radio_rx_start(rx_edge_cb, app, app->freq_hz);
+        t20_remote_tools_radio_rx_start(rx_edge_cb, app, app->freq_hz);
     } else if(index == 1) {
         show_settings(app);
     } else if(index == ADD_REMOTE_INDEX) {
@@ -747,7 +747,7 @@ static uint32_t event_timeout(App* app) {
     return FuriWaitForever;
 }
 
-int32_t tele_radio_remote_app(void* context) {
+int32_t t20_remote_tools_app(void* context) {
     UNUSED(context);
     App* app = calloc(1, sizeof(App));
     app->events = furi_message_queue_alloc(16, sizeof(Event));
@@ -778,7 +778,7 @@ int32_t tele_radio_remote_app(void* context) {
     Gui* gui = furi_record_open(RECORD_GUI);
     view_holder_attach_to_gui(app->holder, gui);
     view_holder_set_back_callback(app->holder, back_cb, app);
-    tele_radio_remote_radio_init(app->freq_hz);
+    t20_remote_tools_radio_init(app->freq_hz);
     show_home(app);
 
     bool running = true;
@@ -792,7 +792,7 @@ int32_t tele_radio_remote_app(void* context) {
             if(app->screen == Home) {
                 running = false;
             } else {
-                if(app->screen == Recording) tele_radio_remote_radio_rx_stop();
+                if(app->screen == Recording) t20_remote_tools_radio_rx_stop();
                 if(app->screen == Settings) {
                     detach(app);
                     if(app->settings_dirty && !app_save_settings(app)) {
@@ -859,7 +859,7 @@ int32_t tele_radio_remote_app(void* context) {
             save_manual_key(app, app->pending_button);
         } else if(app->screen == DeleteKey && event.action == Delete) {
             uint8_t button = app->pending_button;
-            bool ok = tele_radio_remote_storage_delete_key(
+            bool ok = t20_remote_tools_storage_delete_key(
                 t20_make_key(app->cur_id, button), app->pending_freq);
             snprintf(
                 app->dialog_text,
@@ -878,7 +878,7 @@ int32_t tele_radio_remote_app(void* context) {
         } else if(app->screen == Confirm && event.action == Accept) {
             save_capture(app, true);
         } else if(app->screen == Backup && event.action == Delete) {
-            if(tele_radio_remote_storage_remove_backup(app->pending_key, app->freq_hz)) {
+            if(t20_remote_tools_storage_remove_backup(app->pending_key, app->freq_hz)) {
                 save_capture(app, true);
             } else {
                 show_message(app, Result, "Delete failed", "Check the SD card.", "Done", NULL);
@@ -903,7 +903,7 @@ int32_t tele_radio_remote_app(void* context) {
     text_input_free(app->text_input);
     free(app->buttons);
     furi_record_close(RECORD_GUI);
-    tele_radio_remote_radio_deinit();
+    t20_remote_tools_radio_deinit();
     furi_message_queue_free(app->events);
     free(app);
     return 0;

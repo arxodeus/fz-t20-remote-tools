@@ -2,7 +2,7 @@ App(
     appid="t20_remote_tools",
     name="T20 Remote Tools",
     apptype=FlipperAppType.EXTERNAL,
-    entry_point="tele_radio_remote_app",
+    entry_point="t20_remote_tools_app",
     targets=["f7"],
     stack_size=4 * 1024,
     requires=["gui", "storage"],

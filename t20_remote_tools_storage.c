@@ -14,7 +14,7 @@
 #define SETTINGS_HEADER  "Flipper T20 Remote Tools Settings"
 #define SETTINGS_VERSION 1
 
-bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats) {
+bool t20_remote_tools_storage_save_settings(uint32_t band, uint32_t repeats) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* fff = flipper_format_file_alloc(storage);
     bool saved = flipper_format_file_open_always(fff, SETTINGS_PATH) &&
@@ -27,7 +27,7 @@ bool tele_radio_remote_storage_save_settings(uint32_t band, uint32_t repeats) {
     return saved;
 }
 
-void tele_radio_remote_storage_load_settings(uint32_t* band, uint32_t* repeats) {
+void t20_remote_tools_storage_load_settings(uint32_t* band, uint32_t* repeats) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* fff = flipper_format_file_alloc(storage);
     FuriString* header = furi_string_alloc();
@@ -81,7 +81,7 @@ static void backup_path(uint64_t key, uint32_t freq_hz, char* buf, size_t size) 
     snprintf(buf, size, "%s.bak", path);
 }
 
-void tele_radio_remote_storage_format_backup_location(
+void t20_remote_tools_storage_format_backup_location(
     uint64_t key,
     uint32_t freq_hz,
     char* buf,
@@ -91,7 +91,7 @@ void tele_radio_remote_storage_format_backup_location(
     snprintf(buf, size, "apps_data/\nt20_remote_tools/keys/\n%s.bak", name);
 }
 
-bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
+bool t20_remote_tools_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
     char backup[112];
     backup_path(key, freq_hz, backup, sizeof(backup));
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -100,7 +100,7 @@ bool tele_radio_remote_storage_remove_backup(uint64_t key, uint32_t freq_hz) {
     return gone;
 }
 
-bool tele_radio_remote_storage_delete_key(uint64_t key, uint32_t freq_hz) {
+bool t20_remote_tools_storage_delete_key(uint64_t key, uint32_t freq_hz) {
     char path[96], backup[112];
     key_path(key, freq_hz, path, sizeof(path));
     backup_path(key, freq_hz, backup, sizeof(backup));
@@ -146,7 +146,7 @@ static bool validate_key_file(
     return ok;
 }
 
-bool tele_radio_remote_storage_export_key(
+bool t20_remote_tools_storage_export_key(
     uint64_t key,
     uint32_t freq_hz,
     char* out_path,
@@ -180,7 +180,7 @@ bool tele_radio_remote_storage_export_key(
     return ok;
 }
 
-T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace) {
+T20SaveResult t20_remote_tools_storage_save_key(uint64_t key, uint32_t freq_hz, bool replace) {
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     char backup[112];
@@ -233,7 +233,7 @@ T20SaveResult tele_radio_remote_storage_save_key(uint64_t key, uint32_t freq_hz,
     return ok ? T20SaveOk : T20SaveFailed;
 }
 
-bool tele_radio_remote_storage_key_exists(uint64_t key, uint32_t freq_hz) {
+bool t20_remote_tools_storage_key_exists(uint64_t key, uint32_t freq_hz) {
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -242,7 +242,7 @@ bool tele_radio_remote_storage_key_exists(uint64_t key, uint32_t freq_hz) {
     return exists;
 }
 
-bool tele_radio_remote_storage_validate_key(uint64_t key, uint32_t freq_hz) {
+bool t20_remote_tools_storage_validate_key(uint64_t key, uint32_t freq_hz) {
     char path[96];
     key_path(key, freq_hz, path, sizeof(path));
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -288,7 +288,7 @@ static size_t
     return count;
 }
 
-size_t tele_radio_remote_storage_list_ids(size_t limit, uint32_t** ids_out) {
+size_t t20_remote_tools_storage_list_ids(size_t limit, uint32_t** ids_out) {
     *ids_out = NULL;
     if(limit == 0) return 0;
 
@@ -327,7 +327,7 @@ static void sort_entries(T20KeyEntry* entries, size_t count) {
     }
 }
 
-size_t tele_radio_remote_storage_list_keys(uint32_t id24, T20KeyEntry** entries_out) {
+size_t t20_remote_tools_storage_list_keys(uint32_t id24, T20KeyEntry** entries_out) {
     T20KeyEntry* values = NULL;
     size_t count = 0;
     size_t capacity = 0;
