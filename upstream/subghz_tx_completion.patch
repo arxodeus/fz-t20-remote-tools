@@ -1,0 +1,74 @@
+diff --git a/applications/main/subghz/helpers/subghz_txrx.c b/applications/main/subghz/helpers/subghz_txrx.c
+index e6af88b..6e7be85 100644
+--- a/applications/main/subghz/helpers/subghz_txrx.c
++++ b/applications/main/subghz/helpers/subghz_txrx.c
+@@ -362,6 +362,18 @@ void subghz_txrx_stop(SubGhzTxRx* instance) {
+     }
+ }
+ 
++bool subghz_txrx_tx_stop_if_complete(SubGhzTxRx* instance) {
++    furi_assert(instance);
++    if(instance->txrx_state != SubGhzTxRxStateTx ||
++       !subghz_devices_is_async_complete_tx(instance->radio_device)) {
++        return false;
++    }
++
++    // The radio stays in TX after the last level, so an FSK carrier keeps going
++    subghz_txrx_stop(instance);
++    return true;
++}
++
+ void subghz_txrx_hopper_update(SubGhzTxRx* instance) {
+     furi_assert(instance);
+ 
+diff --git a/applications/main/subghz/helpers/subghz_txrx.h b/applications/main/subghz/helpers/subghz_txrx.h
+index b2ca44e..ec9fa54 100644
+--- a/applications/main/subghz/helpers/subghz_txrx.h
++++ b/applications/main/subghz/helpers/subghz_txrx.h
+@@ -109,6 +109,14 @@ void subghz_txrx_rx_start(SubGhzTxRx* instance);
+  */
+ void subghz_txrx_stop(SubGhzTxRx* instance);
+ 
++/**
++ * Stop TX once the waveform has been sent
++ *
++ * @param instance Pointer to a SubGhzTxRx
++ * @return true if TX was running and has been stopped
++ */
++bool subghz_txrx_tx_stop_if_complete(SubGhzTxRx* instance);
++
+ /**
+  * Set sleep mode CC1101
+  * 
+diff --git a/applications/main/subghz/scenes/subghz_scene_rpc.c b/applications/main/subghz/scenes/subghz_scene_rpc.c
+index 040a151..8ba2abb 100644
+--- a/applications/main/subghz/scenes/subghz_scene_rpc.c
++++ b/applications/main/subghz/scenes/subghz_scene_rpc.c
+@@ -137,6 +137,10 @@ bool subghz_scene_rpc_on_event(void* context, SceneManagerEvent event) {
+             }
+             rpc_system_app_confirm(subghz->rpc_ctx, result);
+         }
++    } else if(event.type == SceneManagerEventTypeTick) {
++        if(subghz_txrx_tx_stop_if_complete(subghz->txrx)) {
++            subghz_blink_stop(subghz);
++        }
+     }
+     return consumed;
+ }
+diff --git a/applications/main/subghz/scenes/subghz_scene_transmitter.c b/applications/main/subghz/scenes/subghz_scene_transmitter.c
+index cbc4e7d..2fa7371 100644
+--- a/applications/main/subghz/scenes/subghz_scene_transmitter.c
++++ b/applications/main/subghz/scenes/subghz_scene_transmitter.c
+@@ -83,7 +83,11 @@ bool subghz_scene_transmitter_on_event(void* context, SceneManagerEvent event) {
+         }
+     } else if(event.type == SceneManagerEventTypeTick) {
+         if(subghz->state_notifications == SubGhzNotificationStateTx) {
+-            notification_message(subghz->notifications, &sequence_blink_magenta_10);
++            if(subghz_txrx_tx_stop_if_complete(subghz->txrx)) {
++                subghz->state_notifications = SubGhzNotificationStateIDLE;
++            } else {
++                notification_message(subghz->notifications, &sequence_blink_magenta_10);
++            }
+         }
+         return true;
+     }
